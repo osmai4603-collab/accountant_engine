@@ -36,3 +36,11 @@
 - SLO benchmark, when PG test environment is available and after baseline gate; its result remains separate from full suite.
 
 A result is valid only for this commit and environment. Prior-head evidence is not inherited.
+
+## Candidate freeze for full plan execution (2026-11-30)
+
+- Freeze commit: `ecd2ac2be7559a241534d3cc0c83887e038b8ec6` (`chore(remediation): freeze candidate source for plan execution`); working tree clean immediately after the commit.
+- Plan governance commit: `0bd8fc8` (`docs(plan): record active parallel workstream ownership`); earlier plan-decision commit `178fd87`.
+- User decisions (`CHG-005`): all previously conflicting capabilities are in scope but require acceptance evidence before `Supported`; GitHub Actions is the CI platform for `P5`; SLO targets remain `1000 TPS / P50<=15ms / P95<=50ms`.
+- Still pending from the product owner: target-environment specification (Go, PostgreSQL, OS/architecture, resources, workload, RPO/RTO), name/credential of the independent IFRS/IAS reviewer, and name of the GO/NO-GO release authority.
+- Parallel workstreams started on the freeze commit with exclusive file ownership; each writes to its own dated evidence directory and is merged here only after completion. Local PostgreSQL measurements during these streams are provisional and cannot close `P2-05`, `P6-01`, or any release gate.
