@@ -11,8 +11,22 @@ import (
 	"github.com/osmai4603-collab/accounting_engine/pkg/api/v1/types"
 	publicapplication "github.com/osmai4603-collab/accounting_engine/pkg/spi/application"
 	publicmasterdata "github.com/osmai4603-collab/accounting_engine/pkg/spi/masterdata"
+	"github.com/osmai4603-collab/accounting_engine/pkg/spi/storage"
 	"github.com/osmai4603-collab/accounting_engine/storage/memory"
 )
+
+func TestEventLedgerContextIsDerivedAndConflictRejected(t *testing.T) {
+	ctx, err := eventLedgerContext(context.Background(), events.AccountingEvent{LedgerID: " IFRS "})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, explicit := storage.LedgerFromContext(ctx); !explicit || got != "IFRS" {
+		t.Fatalf("ledger context = %q, explicit=%v; want IFRS", got, explicit)
+	}
+	if _, err := eventLedgerContext(storage.WithLedgerContext(context.Background(), "primary"), events.AccountingEvent{LedgerID: "IFRS"}); !errors.Is(err, storage.ErrScopeViolation) {
+		t.Fatalf("mismatched active/event ledger = %v; want ErrScopeViolation", err)
+	}
+}
 
 func TestPublicEventFingerprintCoversAccountingInputs(t *testing.T) {
 	amount, err := types.NewMoneyFromString("125.50", "USD")

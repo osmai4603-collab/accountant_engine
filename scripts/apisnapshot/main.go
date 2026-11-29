@@ -49,6 +49,11 @@ func main() {
 			case *types.Struct:
 				for i := 0; i < underlying.NumFields(); i++ {
 					field := underlying.Field(i)
+					// Unexported fields are implementation details and cannot be
+					// named in external composite literals or selectors.
+					if !field.Exported() {
+						continue
+					}
 					lines = append(lines, fmt.Sprintf("%s %s.%s %s", path, obj.Name(), field.Name(), types.TypeString(field.Type(), qualifier)))
 				}
 			case *types.Interface:

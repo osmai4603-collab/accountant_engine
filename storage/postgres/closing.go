@@ -131,11 +131,11 @@ func (d *Driver) ListEntriesByDateRange(ctx context.Context, companyID types.Com
 	var entries []journal.JournalEntry
 	err := d.WithCompanyTx(ctx, uuid.UUID(companyID), func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT entry FROM account_moves
-			WHERE company_id=$1 AND status IN ('posted', 'reversed')
+			WHERE company_id=$1 AND ledger_id=$4 AND status IN ('posted', 'reversed')
 			  AND ($2::timestamptz IS NULL OR entry_date >= $2)
 			  AND ($3::timestamptz IS NULL OR entry_date <= $3)
 			ORDER BY entry_date ASC, id ASC`,
-			uuid.UUID(companyID), startArg, endArg)
+			uuid.UUID(companyID), startArg, endArg, currentLedgerID(ctx))
 		if err != nil {
 			return err
 		}
@@ -206,10 +206,10 @@ func (d *Driver) SaveYearEndCloseRecord(ctx context.Context, record storage.Year
 	}
 	return d.WithCompanyTx(ctx, uuid.UUID(record.CompanyID), func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `INSERT INTO year_end_closings(
-			company_id, fiscal_year_id, next_fiscal_year_id, closing_entry_ids, opening_entry_id,
+			company_id, ledger_id, fiscal_year_id, next_fiscal_year_id, closing_entry_ids, opening_entry_id,
 			net_income, policy, closed_by, closed_at, reason, reopened_by, reopened_at, reopen_reason, approval_reference
-		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
-		ON CONFLICT (company_id, fiscal_year_id) DO UPDATE SET
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+		ON CONFLICT (company_id, ledger_id, fiscal_year_id) DO UPDATE SET
 			next_fiscal_year_id=EXCLUDED.next_fiscal_year_id,
 			closing_entry_ids=EXCLUDED.closing_entry_ids,
 			opening_entry_id=EXCLUDED.opening_entry_id,
@@ -222,7 +222,7 @@ func (d *Driver) SaveYearEndCloseRecord(ctx context.Context, record storage.Year
 			reopened_at=EXCLUDED.reopened_at,
 			reopen_reason=EXCLUDED.reopen_reason,
 			approval_reference=EXCLUDED.approval_reference`,
-			uuid.UUID(record.CompanyID), uuid.UUID(record.FiscalYearID), nextYearID, idsJSON, openingEntryID,
+			uuid.UUID(record.CompanyID), currentLedgerID(ctx), uuid.UUID(record.FiscalYearID), nextYearID, idsJSON, openingEntryID,
 			record.NetIncome, record.Policy, record.ClosedBy, record.ClosedAt.UTC(), record.Reason,
 			record.ReopenedBy, record.ReopenedAt, record.ReopenReason, record.ApprovalReference)
 		return err
@@ -241,8 +241,8 @@ func (d *Driver) GetYearEndCloseRecord(ctx context.Context, companyID types.Comp
 		var idsJSON []byte
 		err := tx.QueryRow(ctx, `SELECT company_id, fiscal_year_id, next_fiscal_year_id, closing_entry_ids, opening_entry_id,
 			net_income, policy, closed_by, closed_at, reason, reopened_by, reopened_at, reopen_reason, approval_reference
-			FROM year_end_closings WHERE company_id=$1 AND fiscal_year_id=$2`,
-			uuid.UUID(companyID), uuid.UUID(fiscalYearID)).Scan(
+			FROM year_end_closings WHERE company_id=$1 AND ledger_id=$2 AND fiscal_year_id=$3`,
+			uuid.UUID(companyID), currentLedgerID(ctx), uuid.UUID(fiscalYearID)).Scan(
 			&cID, &yID, &nextYearID, &idsJSON, &openingID,
 			&rec.NetIncome, &rec.Policy, &rec.ClosedBy, &rec.ClosedAt, &rec.Reason,
 			&rec.ReopenedBy, &rec.ReopenedAt, &rec.ReopenReason, &rec.ApprovalReference)

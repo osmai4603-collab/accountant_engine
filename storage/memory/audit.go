@@ -60,16 +60,17 @@ func (d *Driver) AppendAuditLogAtomic(ctx context.Context, log publicgovernance.
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	return d.appendAuditLogAtomicLocked(log)
+	return d.appendAuditLogAtomicLocked(log, activeLedgerID(ctx))
 }
 
 // appendAuditLogAtomicLocked is the lock-holding core used both by the public
 // port and by the posting commit path, which already owns d.mu.
-func (d *Driver) appendAuditLogAtomicLocked(log publicgovernance.AuditLog) (publicgovernance.AuditLog, error) {
+func (d *Driver) appendAuditLogAtomicLocked(log publicgovernance.AuditLog, ledgerID string) (publicgovernance.AuditLog, error) {
 	if d.readOnly {
 		return publicgovernance.AuditLog{}, ErrReadOnlyTransaction
 	}
-	logs := d.governanceAuditLogs[log.CompanyID]
+	key := ledgerStateKey{companyID: log.CompanyID, ledgerID: ledgerID}
+	logs := d.governanceAuditLogs[key]
 	log.ID = int64(len(logs) + 1)
 	log.SequenceNumber = uint64(len(logs) + 1)
 	log.PreviousLogHash = publicgovernance.GenesisHash
@@ -83,7 +84,7 @@ func (d *Driver) appendAuditLogAtomicLocked(log publicgovernance.AuditLog) (publ
 	}
 	log.CurrentLogHash = publicgovernance.CalculateHash(log)
 	stored := cloneAuditLog(log)
-	d.governanceAuditLogs[log.CompanyID] = append(logs, stored)
+	d.governanceAuditLogs[key] = append(logs, stored)
 	return cloneAuditLog(stored), nil
 }
 
@@ -98,7 +99,7 @@ func (d *Driver) GetLastAuditLogForCompany(ctx context.Context, companyID types.
 	}
 	d.mu.RLock()
 	defer d.mu.RUnlock()
-	logs := d.governanceAuditLogs[companyID]
+	logs := d.governanceAuditLogs[ledgerStateKey{companyID: companyID, ledgerID: activeLedgerID(ctx)}]
 	if len(logs) == 0 {
 		return nil, nil
 	}
@@ -111,7 +112,7 @@ func (d *Driver) IterateAuditLogs(ctx context.Context, companyID types.CompanyID
 		return publicgovernance.ErrInvalidAuditSnapshot
 	}
 	d.mu.RLock()
-	logs := d.cloneAuditLogsLocked(companyID)
+	logs := d.cloneAuditLogsLocked(companyID, activeLedgerID(ctx))
 	d.mu.RUnlock()
 	for _, log := range logs {
 		if err := ctx.Err(); err != nil {
@@ -124,8 +125,8 @@ func (d *Driver) IterateAuditLogs(ctx context.Context, companyID types.CompanyID
 	return nil
 }
 
-func (d *Driver) cloneAuditLogsLocked(companyID types.CompanyID) []publicgovernance.AuditLog {
-	stored := d.governanceAuditLogs[companyID]
+func (d *Driver) cloneAuditLogsLocked(companyID types.CompanyID, ledgerID string) []publicgovernance.AuditLog {
+	stored := d.governanceAuditLogs[ledgerStateKey{companyID: companyID, ledgerID: ledgerID}]
 	cloned := make([]publicgovernance.AuditLog, len(stored))
 	for i, log := range stored {
 		cloned[i] = cloneAuditLog(log)
@@ -139,8 +140,10 @@ func (d *Driver) GetAuditVerificationSnapshot(ctx context.Context, companyID typ
 	}
 	d.mu.RLock()
 	defer d.mu.RUnlock()
-	logs := d.cloneAuditLogsLocked(companyID)
-	checkpoint, ok := d.governanceCheckpoints[companyID]
+	ledgerID := activeLedgerID(ctx)
+	logs := d.cloneAuditLogsLocked(companyID, ledgerID)
+	key := ledgerStateKey{companyID: companyID, ledgerID: ledgerID}
+	checkpoint, ok := d.governanceCheckpoints[key]
 	if !ok {
 		checkpoint = publicgovernance.AuditCheckpoint{
 			CompanyID:      companyID,
@@ -171,10 +174,11 @@ func (d *Driver) SetExternalAuditCheckpoint(ctx context.Context, companyID types
 	if err := publicgovernance.ValidateCheckpoint(checkpoint); err != nil {
 		return err
 	}
-	if current, ok := d.governanceCheckpoints[companyID]; ok &&
+	key := ledgerStateKey{companyID: companyID, ledgerID: activeLedgerID(ctx)}
+	if current, ok := d.governanceCheckpoints[key]; ok &&
 		(checkpoint.Version <= current.Version || checkpoint.SequenceNumber < current.SequenceNumber) {
 		return publicgovernance.ErrInvalidAuditCheckpoint
 	}
-	d.governanceCheckpoints[companyID] = checkpoint
+	d.governanceCheckpoints[key] = checkpoint
 	return nil
 }

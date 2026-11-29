@@ -1,0 +1,10 @@
+full_repo_without_slo exit=1
+external_consumer=0
+race=0
+kernel_shuffle=0
+architecture=0
+api_compat=0
+go_vet=0
+full_repo_without_slo_pg16tools=PASS
+source_integrity=0
+profiled_slo_exit=1

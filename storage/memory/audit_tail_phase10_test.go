@@ -8,6 +8,7 @@ import (
 
 	publicgovernance "github.com/osmai4603-collab/accounting_engine/pkg/api/v1/governance"
 	"github.com/osmai4603-collab/accounting_engine/pkg/api/v1/types"
+	"github.com/osmai4603-collab/accounting_engine/pkg/spi/storage"
 )
 
 func TestMemoryAuditTailDeletionIsDetectedByCheckpoint(t *testing.T) {
@@ -35,7 +36,8 @@ func TestMemoryAuditTailDeletionIsDetectedByCheckpoint(t *testing.T) {
 	}
 
 	driver.mu.Lock()
-	driver.governanceAuditLogs[company] = driver.governanceAuditLogs[company][:1]
+	key := ledgerStateKey{companyID: company, ledgerID: storage.DefaultLedgerID}
+	driver.governanceAuditLogs[key] = driver.governanceAuditLogs[key][:1]
 	driver.mu.Unlock()
 
 	valid, err := chain.VerifyAuditIntegrityWithCheckpoint(ctx, company)

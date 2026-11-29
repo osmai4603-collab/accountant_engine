@@ -1,0 +1,11 @@
+ok  	github.com/osmai4603-collab/accounting_engine/internal/kernel	1.850s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/kernel/apperrors	1.032s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/kernel/governance	1.139s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/kernel/journal	1.018s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/kernel/ledger	1.018s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/kernel/masterdata	1.030s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/kernel/policy	1.041s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/kernel/posting	1.145s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/kernel/types	1.165s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/kernel/valuation	1.033s
+ok  	github.com/osmai4603-collab/accounting_engine/test/concurrency	1.208s

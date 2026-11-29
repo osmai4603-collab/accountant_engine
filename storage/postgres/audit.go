@@ -32,9 +32,9 @@ func auditHeadTx(ctx context.Context, tx pgx.Tx, companyID publictypes.CompanyID
 	var previousHash string
 	batch.Queue(`SELECT COALESCE(MAX(sequence_number),0),
 		COALESCE((SELECT current_log_hash FROM financial_audit_logs
-		 WHERE company_id=$1 ORDER BY sequence_number DESC LIMIT 1), $2)
-		FROM financial_audit_logs WHERE company_id=$1`,
-		uuid.UUID(companyID), genesisHash).QueryRow(func(row pgx.Row) error {
+		 WHERE company_id=$1 AND ledger_id=$3 ORDER BY sequence_number DESC LIMIT 1), $2)
+		FROM financial_audit_logs WHERE company_id=$1 AND ledger_id=$3`,
+		uuid.UUID(companyID), genesisHash, currentLedgerID(ctx)).QueryRow(func(row pgx.Row) error {
 		return row.Scan(&sequenceNumber, &previousHash)
 	})
 	if err := tx.SendBatch(ctx, batch).Close(); err != nil {
@@ -141,9 +141,9 @@ func (d *Driver) GetLastAuditLogForCompany(ctx context.Context, companyID public
 		row := tx.QueryRow(ctx, `SELECT id, sequence_number, company_id, entity_type, entity_id, action,
 			actor_id, reason, correlation_id, payload_after, timestamp,
 			previous_log_hash, current_log_hash
-			FROM financial_audit_logs WHERE company_id=$1
+			FROM financial_audit_logs WHERE company_id=$1 AND ledger_id=$2
 			ORDER BY sequence_number DESC LIMIT 1`,
-			uuid.UUID(companyID))
+			uuid.UUID(companyID), currentLedgerID(ctx))
 		return scanAuditLog(row, &log)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -185,9 +185,9 @@ func (d *Driver) IterateAuditLogs(ctx context.Context, companyID publictypes.Com
 		rows, err := tx.Query(ctx, `SELECT id, sequence_number, company_id, entity_type, entity_id, action,
 			actor_id, reason, correlation_id, payload_after, timestamp,
 			previous_log_hash, current_log_hash
-			FROM financial_audit_logs WHERE company_id=$1
+			FROM financial_audit_logs WHERE company_id=$1 AND ledger_id=$2
 			ORDER BY sequence_number ASC, id ASC`,
-			uuid.UUID(companyID))
+			uuid.UUID(companyID), currentLedgerID(ctx))
 		if err != nil {
 			return err
 		}
@@ -223,14 +223,17 @@ func (d *Driver) GetAuditVerificationSnapshot(ctx context.Context, companyID pub
 	if _, err := tx.Exec(ctx, `SELECT set_config('app.current_company_id',$1,true)`, companyID.String()); err != nil {
 		return publicgovernance.AuditVerificationSnapshot{}, err
 	}
+	if _, err := tx.Exec(ctx, `SELECT set_config('app.current_ledger_id',$1,true)`, currentLedgerID(ctx)); err != nil {
+		return publicgovernance.AuditVerificationSnapshot{}, err
+	}
 
 	logs := make([]publicgovernance.AuditLog, 0)
 	rows, err := tx.Query(ctx, `SELECT id, sequence_number, company_id, entity_type, entity_id, action,
 		actor_id, reason, correlation_id, payload_after, timestamp,
 		previous_log_hash, current_log_hash
-		FROM financial_audit_logs WHERE company_id=$1
+		FROM financial_audit_logs WHERE company_id=$1 AND ledger_id=$2
 		ORDER BY sequence_number ASC, id ASC`,
-		uuid.UUID(companyID))
+		uuid.UUID(companyID), currentLedgerID(ctx))
 	if err != nil {
 		return publicgovernance.AuditVerificationSnapshot{}, err
 	}
@@ -256,8 +259,8 @@ func (d *Driver) GetAuditVerificationSnapshot(ctx context.Context, companyID pub
 	var version int64
 	var logHash string
 	err = tx.QueryRow(ctx, `SELECT sequence_number, version, log_hash
-		FROM external_audit_checkpoints WHERE company_id=$1`,
-		uuid.UUID(companyID)).Scan(&sequence, &version, &logHash)
+		FROM external_audit_checkpoints WHERE company_id=$1 AND ledger_id=$2`,
+		uuid.UUID(companyID), currentLedgerID(ctx)).Scan(&sequence, &version, &logHash)
 	checkpointPresent := false
 	if err == nil {
 		checkpointPresent = true
@@ -288,7 +291,7 @@ func (d *Driver) SetExternalAuditCheckpoint(ctx context.Context, companyID publi
 	return d.WithCompanyTx(ctx, uuid.UUID(companyID), func(tx pgx.Tx) error {
 		var currentSequence, currentVersion int64
 		err := tx.QueryRow(ctx, `SELECT sequence_number, version FROM external_audit_checkpoints
-			WHERE company_id=$1`, uuid.UUID(companyID)).Scan(&currentSequence, &currentVersion)
+			WHERE company_id=$1 AND ledger_id=$2`, uuid.UUID(companyID), currentLedgerID(ctx)).Scan(&currentSequence, &currentVersion)
 		if err == nil && (checkpoint.Version <= uint64(currentVersion) ||
 			checkpoint.SequenceNumber < uint64(currentSequence)) {
 			return publicgovernance.ErrInvalidAuditCheckpoint
@@ -299,7 +302,7 @@ func (d *Driver) SetExternalAuditCheckpoint(ctx context.Context, companyID publi
 		_, err = tx.Exec(ctx, `INSERT INTO external_audit_checkpoints
 			(company_id, sequence_number, version, log_hash)
 			VALUES($1,$2,$3,$4)
-			ON CONFLICT (company_id) DO UPDATE SET
+			ON CONFLICT (company_id, ledger_id) DO UPDATE SET
 				sequence_number=EXCLUDED.sequence_number,
 				version=EXCLUDED.version,
 				log_hash=EXCLUDED.log_hash,

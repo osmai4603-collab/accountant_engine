@@ -90,6 +90,12 @@ func TestMultiLedgerIsolation(t *testing.T) {
 	if _, err := ports.Entries.GetEntry(taxCtx, companyID, entryIFRS.ID); err == nil {
 		t.Fatalf("expected Tax ledger not to see IFRS entry")
 	}
+	foreignReversal := journal.JournalEntry{ID: types.NewJournalEntryID(), CompanyID: companyID, JournalID: journalID, Status: journal.EntryDraft}
+	if _, err := ports.Posting.CommitPosting(taxCtx, storage.PostingCommit{
+		Entry: foreignReversal, Operation: storage.OperationReverse, OriginalEntryID: &entryIFRS.ID,
+	}); err == nil {
+		t.Fatal("expected cross-ledger reversal to be rejected")
+	}
 
 	// Verify balance isolation
 	ifrsBal, err := ports.Balance.GetAccountBalance(ifrsCtx, companyID, cashID, end, "USD")
@@ -99,5 +105,40 @@ func TestMultiLedgerIsolation(t *testing.T) {
 	taxBal, err := ports.Balance.GetAccountBalance(taxCtx, companyID, cashID, end, "USD")
 	if err != nil || !taxBal.Equal(decimal.NewFromInt(250)) {
 		t.Fatalf("Tax cash balance = %s, %v; want 250", taxBal, err)
+	}
+	storedIFRS, err := ports.Entries.GetEntry(ifrsCtx, companyID, entryIFRS.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reversal := storedIFRS
+	reversal.ID = types.NewJournalEntryID()
+	reversal.Status = journal.EntryDraft
+	reversal.ReversedByID = nil
+	reversal.ReversalOfID = nil
+	reversal.Lines = append([]journal.EntryLine(nil), storedIFRS.Lines...)
+	for i := range reversal.Lines {
+		reversal.Lines[i].ID = types.NewJournalEntryLineID()
+		reversal.Lines[i].FunctionalDebit, reversal.Lines[i].FunctionalCredit = reversal.Lines[i].FunctionalCredit, reversal.Lines[i].FunctionalDebit
+	}
+	if _, err := ports.Posting.CommitPosting(ifrsCtx, storage.PostingCommit{
+		Entry: reversal, Operation: storage.OperationReverse, OriginalEntryID: &storedIFRS.ID,
+	}); err != nil {
+		t.Fatalf("reverse IFRS entry: %v", err)
+	}
+	ifrsBal, err = ports.Balance.GetAccountBalance(ifrsCtx, companyID, cashID, end, "USD")
+	if err != nil || !ifrsBal.IsZero() {
+		t.Fatalf("IFRS balance after reversal = %s, %v; want zero", ifrsBal, err)
+	}
+	taxBal, err = ports.Balance.GetAccountBalance(taxCtx, companyID, cashID, end, "USD")
+	if err != nil || !taxBal.Equal(decimal.NewFromInt(250)) {
+		t.Fatalf("Tax balance after IFRS reversal = %s, %v; want 250", taxBal, err)
+	}
+	ifrsAudit, err := adapter.Driver().GetAuditVerificationSnapshot(ifrsCtx, companyID)
+	if err != nil || len(ifrsAudit.Logs) < 3 || ifrsAudit.Logs[0].Action != "ledger.created" {
+		t.Fatalf("IFRS audit chain should start with ledger.created: logs=%d err=%v", len(ifrsAudit.Logs), err)
+	}
+	taxAudit, err := adapter.Driver().GetAuditVerificationSnapshot(taxCtx, companyID)
+	if err != nil || len(taxAudit.Logs) < 2 || taxAudit.Logs[0].Action != "ledger.created" {
+		t.Fatalf("tax audit chain should be independent and start with ledger.created: logs=%d err=%v", len(taxAudit.Logs), err)
 	}
 }

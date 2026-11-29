@@ -1,0 +1,9 @@
+=== RUN   TestPostingLatencySLO
+    latency_slo_test.go:139: SLO sample written to /home/osm/StudioProjects/cashflow_system/accountant_engine/docs/reports/performance_samples.json: {Scenario:posting_pipeline Adapter:postgres Samples:1000 Duration:9.487s TPS:105.40547073600104 P50MS:126.951 P95MS:276.512 P99MS:337.669 MinMS:79.059 MaxMS:364.131 Recorded:2026-11-29 20:02:01.296800389 +0000 UTC}
+    latency_slo_test.go:142: P50 126.95 ms exceeds 15.00 ms limit
+    latency_slo_test.go:145: P95 276.51 ms exceeds 50.00 ms limit
+    latency_slo_test.go:148: throughput 105.4 TPS below 1000.0 TPS target
+--- FAIL: TestPostingLatencySLO (10.52s)
+FAIL
+FAIL	github.com/osmai4603-collab/accounting_engine/test/benchmark	10.528s
+FAIL

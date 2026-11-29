@@ -30,6 +30,17 @@ type PublicEventIdempotencyStore = publicevents.IdempotencyStore
 type PublicEventScopedIdempotencyStore = publicevents.ScopedIdempotencyStore
 type PublicEventMappingStore = publicevents.MappingStore
 
+func eventLedgerContext(ctx context.Context, event events.AccountingEvent) (context.Context, error) {
+	ledgerID := strings.TrimSpace(event.LedgerID)
+	if ledgerID == "" {
+		return ctx, nil
+	}
+	if activeLedger, explicit := storage.LedgerFromContext(ctx); explicit && strings.TrimSpace(activeLedger) != ledgerID {
+		return nil, fmt.Errorf("%w: event ledger %q does not match active ledger %q", storage.ErrScopeViolation, ledgerID, activeLedger)
+	}
+	return storage.WithLedgerContext(ctx, ledgerID), nil
+}
+
 const (
 	PublicEventPayloadHashVersion = "v1"
 
@@ -156,6 +167,11 @@ func (s *defaultEventService) ProcessEvent(ctx context.Context, event events.Acc
 		(event.JournalDraft.EffectiveDate.IsZero() && event.JournalDraft.PostingDate.IsZero())) {
 		return journal.JournalEntry{}, publicapplication.NewError(publicapplication.ErrValidation, "event effective date is required", nil)
 	}
+	ledgerCtx, ledgerErr := eventLedgerContext(ctx, event)
+	if ledgerErr != nil {
+		return journal.JournalEntry{}, ledgerErr
+	}
+	ctx = ledgerCtx
 
 	requestContext := eventCommandContext(ctx, event, s.requirePrincipal)
 	key := requestContext.IdempotencyKey

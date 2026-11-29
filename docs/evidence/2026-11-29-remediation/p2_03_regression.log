@@ -1,0 +1,5 @@
+ok  	github.com/osmai4603-collab/accounting_engine/storage/postgres	86.894s
+?   	github.com/osmai4603-collab/accounting_engine/storage/postgres/migrations	[no test files]
+ok  	github.com/osmai4603-collab/accounting_engine/test/atomic	2.058s
+ok  	github.com/osmai4603-collab/accounting_engine/test/acid	0.243s
+ok  	github.com/osmai4603-collab/accounting_engine/test/contract_parity	121.162s

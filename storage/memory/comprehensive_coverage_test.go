@@ -208,11 +208,11 @@ func TestMemoryDriverComprehensiveCoverage(t *testing.T) {
 		t.Fatalf("FailPublicEventIngestion: %v", err)
 	}
 	if err := d.SavePublicEventAccountMapping(ctx, publicevents.AccountMapping{
-		CompanyID: companyID.UUID(), EventType: "SALE", LedgerID: "DEFAULT", DebitAccountCode: "1000", CreditAccountCode: "4000",
+		CompanyID: companyID.UUID(), EventType: "SALE", LedgerID: storage.DefaultLedgerID, DebitAccountCode: "1000", CreditAccountCode: "4000",
 	}); err != nil {
 		t.Fatalf("SavePublicEventAccountMapping: %v", err)
 	}
-	if _, found, err := d.GetPublicEventAccountMapping(ctx, companyID.UUID(), "SALE", "DEFAULT"); err != nil || !found {
+	if _, found, err := d.GetPublicEventAccountMapping(ctx, companyID.UUID(), "SALE", storage.DefaultLedgerID); err != nil || !found {
 		t.Fatalf("GetPublicEventAccountMapping: found=%v err=%v", found, err)
 	}
 

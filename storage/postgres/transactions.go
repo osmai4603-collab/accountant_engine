@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	publictypes "github.com/osmai4603-collab/accounting_engine/pkg/api/v1/types"
 	"github.com/osmai4603-collab/accounting_engine/pkg/spi/storage"
 )
 
@@ -24,6 +25,7 @@ type transactionContextKey struct{}
 type transactionScope struct {
 	tx        pgx.Tx
 	companyID uuid.UUID
+	ledgerID  string
 	state     *joinedTransactionState
 }
 
@@ -95,6 +97,7 @@ func (d *Driver) ExecuteWithOptions(ctx context.Context, opts storage.TxOptions,
 	if !ok || uuid.UUID(companyID) == uuid.Nil {
 		return errors.New("postgres: transaction requires company context")
 	}
+	ledgerID := currentLedgerID(ctx)
 
 	pgxOptions, err := pgxTxOptions(opts)
 	if err != nil {
@@ -116,13 +119,21 @@ func (d *Driver) ExecuteWithOptions(ctx context.Context, opts storage.TxOptions,
 	if _, err := tx.Exec(ctx, "SELECT set_config('app.current_company_id', $1, true)", uuid.UUID(companyID).String()); err != nil {
 		return translateTransactionError(err)
 	}
+	if _, err := tx.Exec(ctx, "SELECT set_config('app.current_ledger_id', $1, true)", ledgerID); err != nil {
+		return translateTransactionError(err)
+	}
 	if actorID, ok := storage.ActorFromContext(ctx); ok {
 		if _, err := tx.Exec(ctx, "SELECT set_config('app.current_actor_id', $1, true)", actorID); err != nil {
 			return translateTransactionError(err)
 		}
 	}
+	if !opts.ReadOnly {
+		if err := ensureLedgerRegistered(ctx, tx, uuid.UUID(companyID), ledgerID); err != nil {
+			return translateTransactionError(err)
+		}
+	}
 
-	scope := transactionScope{tx: tx, companyID: uuid.UUID(companyID), state: rollbackState}
+	scope := transactionScope{tx: tx, companyID: uuid.UUID(companyID), ledgerID: ledgerID, state: rollbackState}
 	txCtx := context.WithValue(ctx, transactionContextKey{}, scope)
 	uow := &postgresUnitOfWork{driver: d, tx: tx}
 
@@ -186,7 +197,7 @@ func translateTransactionError(err error) error {
 
 func (d *Driver) beginCompanyTx(ctx context.Context, companyID uuid.UUID) (pgx.Tx, error) {
 	if scope, ok := ctx.Value(transactionContextKey{}).(transactionScope); ok {
-		if scope.companyID != companyID {
+		if scope.companyID != companyID || scope.ledgerID != currentLedgerID(ctx) {
 			return nil, errors.New("postgres: transaction company does not match requested company")
 		}
 		return &joinedTx{Tx: scope.tx, state: scope.state}, nil
@@ -208,6 +219,11 @@ func (d *Driver) beginCompanyTxUnscoped(ctx context.Context, companyID uuid.UUID
 		}
 		return nil, err
 	}
+	ledgerID := currentLedgerID(ctx)
+	if _, err := tx.Exec(ctx, "SELECT set_config('app.current_ledger_id', $1, true)", ledgerID); err != nil {
+		_ = tx.Rollback(context.WithoutCancel(ctx))
+		return nil, err
+	}
 	if actorID, ok := storage.ActorFromContext(ctx); ok {
 		if _, err := tx.Exec(ctx, "SELECT set_config('app.current_actor_id', $1, true)", actorID); err != nil {
 			if rollbackErr := tx.Rollback(context.WithoutCancel(ctx)); rollbackErr != nil && !errors.Is(rollbackErr, pgx.ErrTxClosed) {
@@ -216,7 +232,47 @@ func (d *Driver) beginCompanyTxUnscoped(ctx context.Context, companyID uuid.UUID
 			return nil, err
 		}
 	}
+	if err := ensureLedgerRegistered(ctx, tx, companyID, ledgerID); err != nil {
+		_ = tx.Rollback(context.WithoutCancel(ctx))
+		return nil, err
+	}
 	return tx, nil
+}
+
+func currentLedgerID(ctx context.Context) string {
+	ledgerID, ok := storage.LedgerFromContext(ctx)
+	if !ok || ledgerID == "" {
+		return storage.DefaultLedgerID
+	}
+	return ledgerID
+}
+
+func ensureLedgerRegistered(ctx context.Context, tx pgx.Tx, companyID uuid.UUID, ledgerID string) error {
+	tag, err := tx.Exec(ctx, `INSERT INTO company_ledgers(company_id,ledger_id,created_by)
+		SELECT $1,$2,COALESCE(NULLIF(current_setting('app.current_actor_id',true),''),'system')
+		FROM companies WHERE id=$1 ON CONFLICT DO NOTHING`, companyID, ledgerID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return nil
+	}
+	if ledgerID == storage.DefaultLedgerID {
+		return nil // the primary ledger is the legacy company default
+	}
+	return appendAuditLogTx(ctx, tx, storage.AuditRecord{
+		CompanyID: publictypes.CompanyID(companyID), EntityType: "ledger", EntityID: ledgerID,
+		Action: "ledger.created", ActorID: actorFromContext(ctx),
+		Payload: []byte(`{"ledger_id":"` + ledgerID + `"}`), OccurredAt: time.Now().UTC(),
+	})
+}
+
+func actorFromContext(ctx context.Context) string {
+	actor, ok := storage.ActorFromContext(ctx)
+	if !ok {
+		return "system"
+	}
+	return actor
 }
 
 func (d *Driver) WithCompanyTx(ctx context.Context, companyID uuid.UUID, fn func(pgx.Tx) error) (result error) {

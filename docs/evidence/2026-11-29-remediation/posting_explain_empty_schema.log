@@ -1,0 +1,66 @@
+Posting sequence update (zero matching rows; safe)
+                                                            QUERY PLAN                                                            
+----------------------------------------------------------------------------------------------------------------------------------
+ Update on journals  (cost=0.14..8.17 rows=1 width=14) (actual time=0.009..0.010 rows=0 loops=1)
+   Buffers: shared hit=2
+   ->  Index Scan using uq_journals_code on journals  (cost=0.14..8.17 rows=1 width=14) (actual time=0.007..0.008 rows=0 loops=1)
+         Index Cond: (company_id = '00000000-0000-0000-0000-000000000001'::uuid)
+         Filter: (id = '00000000-0000-0000-0000-000000000002'::uuid)
+         Buffers: shared hit=2
+ Planning:
+   Buffers: shared hit=112 read=3
+ Planning Time: 0.499 ms
+ Execution Time: 0.114 ms
+(10 rows)
+
+Posted move transition (zero matching rows; safe)
+                                                                      QUERY PLAN                                                                      
+------------------------------------------------------------------------------------------------------------------------------------------------------
+ Update on account_moves  (cost=0.14..8.16 rows=0 width=0) (actual time=0.023..0.023 rows=0 loops=1)
+   Buffers: shared hit=2
+   ->  Index Scan using account_moves_company_id_id_key on account_moves  (cost=0.14..8.16 rows=1 width=56) (actual time=0.013..0.014 rows=0 loops=1)
+         Index Cond: ((company_id = '00000000-0000-0000-0000-000000000001'::uuid) AND (id = '00000000-0000-0000-0000-000000000002'::uuid))
+         Filter: ((status)::text = 'draft'::text)
+         Buffers: shared hit=2
+ Planning:
+   Buffers: shared hit=241 read=1
+ Planning Time: 1.151 ms
+ Trigger trg_check_posted_move_balance_statement: time=3.058 calls=1
+ Trigger trg_update_balances_on_posting: time=3.905 calls=1
+ Execution Time: 7.083 ms
+(12 rows)
+
+Idempotency replay lookup
+                                                                             QUERY PLAN                                                                              
+---------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Index Scan using uq_posting_idempotency_company_operation_key on posting_idempotency  (cost=0.14..8.16 rows=1 width=1130) (actual time=0.003..0.003 rows=0 loops=1)
+   Index Cond: (company_id = '00000000-0000-0000-0000-000000000001'::uuid)
+   Filter: ((scope)::text = 'company=sample|operation=post|key=sample'::text)
+   Buffers: shared hit=2
+ Planning:
+   Buffers: shared hit=58 read=2
+ Planning Time: 0.253 ms
+ Execution Time: 0.019 ms
+(8 rows)
+
+Audit head lookup
+                                                                                              QUERY PLAN                                                                                              
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Aggregate  (cost=16.32..16.33 rows=1 width=40) (actual time=0.034..0.036 rows=1 loops=1)
+   Buffers: shared hit=4
+   InitPlan 1 (returns $0)
+     ->  Limit  (cost=0.14..8.16 rows=1 width=154) (actual time=0.010..0.011 rows=0 loops=1)
+           Buffers: shared hit=2
+           ->  Index Scan Backward using uq_audit_chain_company_sequence on financial_audit_logs financial_audit_logs_1  (cost=0.14..8.16 rows=1 width=154) (actual time=0.008..0.009 rows=0 loops=1)
+                 Index Cond: (company_id = '00000000-0000-0000-0000-000000000001'::uuid)
+                 Buffers: shared hit=2
+   ->  Index Only Scan using uq_audit_chain_company_sequence on financial_audit_logs  (cost=0.14..8.16 rows=1 width=8) (actual time=0.016..0.016 rows=0 loops=1)
+         Index Cond: (company_id = '00000000-0000-0000-0000-000000000001'::uuid)
+         Heap Fetches: 0
+         Buffers: shared hit=2
+ Planning:
+   Buffers: shared hit=121 read=1
+ Planning Time: 0.633 ms
+ Execution Time: 0.080 ms
+(16 rows)
+

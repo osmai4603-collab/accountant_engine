@@ -19,8 +19,8 @@ func BenchmarkDraftCreation(b *testing.B) {
 	defer h.cleanup()
 	ctx := context.Background()
 	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+
+	for b.Loop() {
 		if err := h.ports.Drafts.SaveDraft(ctx, h.newEntry(b)); err != nil {
 			b.Fatalf("create benchmark draft: %v", err)
 		}
@@ -31,8 +31,8 @@ func BenchmarkPostingPipeline(b *testing.B) {
 	h := newPostgresBench(b)
 	defer h.cleanup()
 	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+
+	for b.Loop() {
 		h.post(b)
 	}
 }
@@ -57,8 +57,8 @@ func BenchmarkBalanceRetrieval(b *testing.B) {
 	ctx := context.Background()
 	asOf := time.Date(2026, time.January, 31, 0, 0, 0, 0, time.UTC)
 	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+
+	for b.Loop() {
 		if _, err := h.ports.Balance.GetAccountBalance(ctx, h.fixture.Company.ID, h.fixture.CashAccount.ID, asOf, "USD"); err != nil {
 			b.Fatalf("benchmark balance retrieval: %v", err)
 		}
@@ -75,8 +75,8 @@ func BenchmarkCashFlowProxy(b *testing.B) {
 	ctx := context.Background()
 	asOf := time.Date(2026, time.January, 31, 0, 0, 0, 0, time.UTC)
 	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+
+	for b.Loop() {
 		if _, err := h.ports.Balance.GetAccountBalance(ctx, h.fixture.Company.ID, h.fixture.RevenueAccount.ID, asOf, "USD"); err != nil {
 			b.Fatalf("benchmark cash-flow proxy: %v", err)
 		}
@@ -106,8 +106,8 @@ func BenchmarkTrialBalanceProxy(b *testing.B) {
 		h.fixture.EquityAccount.ID, h.fixture.ExpenseAccount.ID,
 	}
 	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+
+	for b.Loop() {
 		for _, accountID := range accounts {
 			if _, err := h.ports.Balance.GetAccountBalance(ctx, h.fixture.Company.ID, accountID, asOf, "USD"); err != nil {
 				b.Fatalf("benchmark trial-balance proxy: %v", err)

@@ -2,12 +2,17 @@ package memory
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
+	publicgovernance "github.com/osmai4603-collab/accounting_engine/pkg/api/v1/governance"
 	"github.com/osmai4603-collab/accounting_engine/pkg/api/v1/journal"
+	"github.com/osmai4603-collab/accounting_engine/pkg/api/v1/types"
 	publicevents "github.com/osmai4603-collab/accounting_engine/pkg/spi/events"
+	"github.com/osmai4603-collab/accounting_engine/pkg/spi/storage"
 )
 
 var (
@@ -26,7 +31,7 @@ func (d *Driver) GetPublicEventIngestionForSource(ctx context.Context, companyID
 	}
 	d.mu.RLock()
 	defer d.mu.RUnlock()
-	key := publicevents.CompositeIdempotencyKey(companyID, sourceSystem, idempotencyKey)
+	key := publicevents.CompositeIdempotencyKey(companyID, sourceSystem, idempotencyKey) + "\x00" + activeLedgerID(ctx)
 	rec, ok := d.eventIngestions[key]
 	if !ok {
 		return publicevents.Ingestion{}, false, nil
@@ -43,7 +48,7 @@ func (d *Driver) ClaimPublicEventIngestion(ctx context.Context, record publiceve
 	if d.readOnly {
 		return publicevents.Ingestion{}, false, ErrReadOnlyTransaction
 	}
-	key := publicevents.CompositeIdempotencyKey(record.CompanyID, record.SourceSystem, record.IdempotencyKey)
+	key := publicevents.CompositeIdempotencyKey(record.CompanyID, record.SourceSystem, record.IdempotencyKey) + "\x00" + activeLedgerID(ctx)
 	if existing, exists := d.eventIngestions[key]; exists {
 		if publicevents.IsRetryableFailure(existing.Status) {
 			record.Status = publicevents.StatusStarted
@@ -70,7 +75,7 @@ func (d *Driver) CompletePublicEventIngestionForSource(ctx context.Context, comp
 	if d.readOnly {
 		return ErrReadOnlyTransaction
 	}
-	key := publicevents.CompositeIdempotencyKey(companyID, sourceSystem, idempotencyKey)
+	key := publicevents.CompositeIdempotencyKey(companyID, sourceSystem, idempotencyKey) + "\x00" + activeLedgerID(ctx)
 	rec, ok := d.eventIngestions[key]
 	if !ok {
 		return publicevents.ErrRecordNotFound
@@ -95,7 +100,7 @@ func (d *Driver) FailPublicEventIngestionForSource(ctx context.Context, companyI
 	if d.readOnly {
 		return ErrReadOnlyTransaction
 	}
-	key := publicevents.CompositeIdempotencyKey(companyID, sourceSystem, idempotencyKey)
+	key := publicevents.CompositeIdempotencyKey(companyID, sourceSystem, idempotencyKey) + "\x00" + activeLedgerID(ctx)
 	rec, ok := d.eventIngestions[key]
 	if !ok {
 		return publicevents.ErrRecordNotFound
@@ -115,6 +120,11 @@ func (d *Driver) GetPublicEventAccountMapping(ctx context.Context, companyID uui
 	if err := ctx.Err(); err != nil {
 		return publicevents.AccountMapping{}, false, err
 	}
+	ledgerID = strings.TrimSpace(ledgerID)
+	activeLedger := activeLedgerID(ctx)
+	if ledgerID != activeLedger && !(ledgerID == "" && activeLedger == storage.DefaultLedgerID) && !(ledgerID == storage.DefaultLedgerID && activeLedger == storage.DefaultLedgerID) {
+		return publicevents.AccountMapping{}, false, nil
+	}
 	d.mu.RLock()
 	defer d.mu.RUnlock()
 	key := fmt.Sprintf("%s:%s:%s", companyID.String(), strings.TrimSpace(eventType), strings.TrimSpace(ledgerID))
@@ -126,12 +136,33 @@ func (d *Driver) SavePublicEventAccountMapping(ctx context.Context, mapping publ
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	ledgerID := strings.TrimSpace(mapping.LedgerID)
+	activeLedger := activeLedgerID(ctx)
+	mapping.LedgerID = ledgerID
+	payload, err := json.Marshal(mapping)
+	if err != nil {
+		return fmt.Errorf("encode public event account mapping audit: %w", err)
+	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.readOnly {
 		return ErrReadOnlyTransaction
 	}
-	key := fmt.Sprintf("%s:%s:%s", mapping.CompanyID.String(), strings.TrimSpace(mapping.EventType), strings.TrimSpace(mapping.LedgerID))
+	if ledgerID != activeLedger && !(ledgerID == "" && activeLedger == storage.DefaultLedgerID) {
+		return storage.ErrScopeViolation
+	}
+	companyID := types.CompanyID(mapping.CompanyID)
+	if err := d.ensureLedgerCreatedAuditLocked(ctx, companyID); err != nil {
+		return err
+	}
+	if _, err := d.appendAuditLogAtomicLocked(publicgovernance.AuditLog{
+		CompanyID: companyID, EntityType: "event_mapping", EntityID: strings.TrimSpace(mapping.EventType),
+		Action: "event.mapping_saved", ActorID: actorForAudit(ctx), Reason: "public event account mapping configured",
+		Payload: payload, Timestamp: time.Now().UTC(),
+	}, activeLedger); err != nil {
+		return err
+	}
+	key := fmt.Sprintf("%s:%s:%s", mapping.CompanyID.String(), strings.TrimSpace(mapping.EventType), ledgerID)
 	d.eventMappings[key] = mapping
 	return nil
 }

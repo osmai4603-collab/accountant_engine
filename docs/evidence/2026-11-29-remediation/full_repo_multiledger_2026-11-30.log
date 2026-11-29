@@ -1,0 +1,77 @@
+?   	github.com/osmai4603-collab/accounting_engine/internal	[no test files]
+ok  	github.com/osmai4603-collab/accounting_engine/internal/kernel	0.480s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/kernel/apperrors	0.018s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/kernel/governance	0.011s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/kernel/journal	0.006s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/kernel/ledger	0.027s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/kernel/masterdata	0.012s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/kernel/policy	0.011s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/kernel/posting	0.059s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/kernel/types	0.050s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/kernel/valuation	0.022s
+?   	github.com/osmai4603-collab/accounting_engine/internal/orbitals	[no test files]
+ok  	github.com/osmai4603-collab/accounting_engine/internal/orbitals/consolidation	0.014s
+?   	github.com/osmai4603-collab/accounting_engine/internal/orbitals/events	[no test files]
+ok  	github.com/osmai4603-collab/accounting_engine/internal/orbitals/postingcompat	0.006s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/orbitals/reconciliation	0.016s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/orbitals/reconciliation/bank_parsers	0.018s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/orbitals/reporting	0.392s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/orbitals/reporting/taxonomy	0.115s
+?   	github.com/osmai4603-collab/accounting_engine/internal/orbitals/sdkapplication	[no test files]
+ok  	github.com/osmai4603-collab/accounting_engine/internal/orbitals/subledgers	0.107s
+?   	github.com/osmai4603-collab/accounting_engine/modules	[no test files]
+ok  	github.com/osmai4603-collab/accounting_engine/modules/ias12	0.027s
+ok  	github.com/osmai4603-collab/accounting_engine/modules/ifrs15	0.016s
+ok  	github.com/osmai4603-collab/accounting_engine/modules/ifrs16	0.036s
+ok  	github.com/osmai4603-collab/accounting_engine/modules/ifrs9	0.048s
+?   	github.com/osmai4603-collab/accounting_engine/pkg	[no test files]
+?   	github.com/osmai4603-collab/accounting_engine/pkg/api	[no test files]
+?   	github.com/osmai4603-collab/accounting_engine/pkg/api/v1	[no test files]
+ok  	github.com/osmai4603-collab/accounting_engine/pkg/api/v1/events	0.017s
+?   	github.com/osmai4603-collab/accounting_engine/pkg/api/v1/governance	[no test files]
+?   	github.com/osmai4603-collab/accounting_engine/pkg/api/v1/journal	[no test files]
+?   	github.com/osmai4603-collab/accounting_engine/pkg/api/v1/ledger	[no test files]
+?   	github.com/osmai4603-collab/accounting_engine/pkg/api/v1/reporting	[no test files]
+?   	github.com/osmai4603-collab/accounting_engine/pkg/api/v1/subledger	[no test files]
+ok  	github.com/osmai4603-collab/accounting_engine/pkg/api/v1/types	0.010s
+ok  	github.com/osmai4603-collab/accounting_engine/pkg/sdk	0.058s
+ok  	github.com/osmai4603-collab/accounting_engine/pkg/sdk/templates	0.030s
+?   	github.com/osmai4603-collab/accounting_engine/pkg/spi	[no test files]
+ok  	github.com/osmai4603-collab/accounting_engine/pkg/spi/application	0.016s
+?   	github.com/osmai4603-collab/accounting_engine/pkg/spi/consolidation	[no test files]
+ok  	github.com/osmai4603-collab/accounting_engine/pkg/spi/events	0.014s
+ok  	github.com/osmai4603-collab/accounting_engine/pkg/spi/masterdata	0.015s
+?   	github.com/osmai4603-collab/accounting_engine/pkg/spi/reconciliation	[no test files]
+ok  	github.com/osmai4603-collab/accounting_engine/pkg/spi/standards	0.028s
+ok  	github.com/osmai4603-collab/accounting_engine/pkg/spi/storage	0.024s
+?   	github.com/osmai4603-collab/accounting_engine/pkg/spi/subledger	[no test files]
+ok  	github.com/osmai4603-collab/accounting_engine/scripts/apisnapshot	1.580s
+ok  	github.com/osmai4603-collab/accounting_engine/scripts/internalapi	1.184s
+?   	github.com/osmai4603-collab/accounting_engine/storage	[no test files]
+ok  	github.com/osmai4603-collab/accounting_engine/storage/masterdatacontract	0.012s
+ok  	github.com/osmai4603-collab/accounting_engine/storage/memory	0.015s
+ok  	github.com/osmai4603-collab/accounting_engine/storage/postgres	121.775s
+?   	github.com/osmai4603-collab/accounting_engine/storage/postgres/migrations	[no test files]
+?   	github.com/osmai4603-collab/accounting_engine/test	[no test files]
+ok  	github.com/osmai4603-collab/accounting_engine/test/acid	0.354s
+ok  	github.com/osmai4603-collab/accounting_engine/test/atomic	2.873s
+ok  	github.com/osmai4603-collab/accounting_engine/test/benchmark	0.005s [no tests to run]
+ok  	github.com/osmai4603-collab/accounting_engine/test/concurrency	0.095s
+--- FAIL: TestPhase11_RevaluationScopeIsSeparateFromPostAndReverse (4.65s)
+    --- FAIL: TestPhase11_RevaluationScopeIsSeparateFromPostAndReverse/memory/RevaluationScopeSeparation (0.00s)
+        phase11_revaluation_contract_test.go:239: cash balance = 100, want 0
+    --- FAIL: TestPhase11_RevaluationScopeIsSeparateFromPostAndReverse/postgres/RevaluationScopeSeparation (4.65s)
+        phase11_revaluation_contract_test.go:239: cash balance = 100, want 0
+FAIL
+FAIL	github.com/osmai4603-collab/accounting_engine/test/contract_parity	150.128s
+--- FAIL: TestDRDrill_FullRecovery (7.47s)
+    dr_drill_test.go:101: source snapshot: {PostedMoves:3 MoveLines:6 AuditRecords:3 MoveChecksum:bff7ab2610fc7964838f271eb18e82a5fd68282e172cc2e45e1bdaa785f40019}
+    --- FAIL: TestDRDrill_FullRecovery/02_restore_pg_restore (0.20s)
+        dr_drill_test.go:157: pg_restore failed: exit status 1
+            pg_restore: error: could not execute query: ERROR:  unrecognized configuration parameter "transaction_timeout"
+            Command was: SET transaction_timeout = 0;
+    dr_drill_test.go:166: restore phase did not complete
+FAIL
+FAIL	github.com/osmai4603-collab/accounting_engine/test/dr	7.479s
+?   	github.com/osmai4603-collab/accounting_engine/test/unit	[no test files]
+FAIL

@@ -26,7 +26,7 @@ func TestCoverageFinalAuditErrorBranches(t *testing.T) {
 	if _, err := ro.AppendAuditLogAtomic(ctx, publicgovernance.AuditLog{CompanyID: f.companyID}); !errors.Is(err, ErrReadOnlyTransaction) {
 		t.Fatalf("read-only AppendAuditLogAtomic = %v", err)
 	}
-	if _, err := ro.appendAuditLogAtomicLocked(publicgovernance.AuditLog{CompanyID: f.companyID}); !errors.Is(err, ErrReadOnlyTransaction) {
+	if _, err := ro.appendAuditLogAtomicLocked(publicgovernance.AuditLog{CompanyID: f.companyID}, storage.DefaultLedgerID); !errors.Is(err, ErrReadOnlyTransaction) {
 		t.Fatalf("read-only appendAuditLogAtomicLocked = %v", err)
 	}
 	if err := ro.SetExternalAuditCheckpoint(ctx, f.companyID, publicgovernance.AuditCheckpoint{
@@ -194,19 +194,30 @@ func TestCoverageFinalPublicEventErrorBranches(t *testing.T) {
 		t.Fatalf("ClaimPublicEventIngestion after completion = %v, %v", claimed, err)
 	}
 
-	if _, found, err := d.GetPublicEventAccountMapping(ctx, companyUUID, "  E  ", " L "); err != nil || found {
+	mapCtx := storage.WithLedgerContext(ctx, "L")
+	if _, found, err := d.GetPublicEventAccountMapping(mapCtx, companyUUID, "  E  ", " L "); err != nil || found {
 		t.Fatalf("GetPublicEventAccountMapping missing = %v, %v", found, err)
 	}
 	mapping := publicevents.AccountMapping{
 		CompanyID: companyUUID, EventType: " E ", LedgerID: " L ",
 		DebitAccountCode: "1000", CreditAccountCode: "4000",
 	}
-	if err := d.SavePublicEventAccountMapping(ctx, mapping); err != nil {
+	if err := d.SavePublicEventAccountMapping(mapCtx, mapping); err != nil {
 		t.Fatalf("SavePublicEventAccountMapping: %v", err)
 	}
-	got, found, err := d.GetPublicEventAccountMapping(ctx, companyUUID, "E", "L")
+	got, found, err := d.GetPublicEventAccountMapping(mapCtx, companyUUID, "E", "L")
 	if err != nil || !found || got.DebitAccountCode != "1000" {
 		t.Fatalf("GetPublicEventAccountMapping = %+v, %v, %v", got, found, err)
+	}
+	if err := d.SavePublicEventAccountMapping(ctx, mapping); !errors.Is(err, storage.ErrScopeViolation) {
+		t.Fatalf("cross-ledger mapping write = %v; want scope violation", err)
+	}
+	if _, found, err := d.GetPublicEventAccountMapping(ctx, companyUUID, "E", "L"); err != nil || found {
+		t.Fatalf("cross-ledger mapping read = found %v, err %v; want hidden", found, err)
+	}
+	snapshot, err := d.GetAuditVerificationSnapshot(mapCtx, f.companyID)
+	if err != nil || len(snapshot.Logs) < 2 || snapshot.Logs[0].Action != "ledger.created" || snapshot.Logs[len(snapshot.Logs)-1].Action != "event.mapping_saved" {
+		t.Fatalf("secondary-ledger mapping audit = %+v, %v; want ledger creation and mapping event", snapshot.Logs, err)
 	}
 }
 

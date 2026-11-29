@@ -156,7 +156,7 @@ func TestPostgresAuditPhase10ConcurrentAppendSequenceAndChain(t *testing.T) {
 				CompanyID: company, EntityType: "journal_entry",
 				EntityID: fmt.Sprintf("JE-%02d", i), Action: "POST",
 				ActorID: "actor-1", Reason: "concurrent", CorrelationID: fmt.Sprintf("corr-%02d", i),
-				Payload: []byte(fmt.Sprintf(`{"n":%d}`, i)),
+				Payload: fmt.Appendf(nil, `{"n":%d}`, i),
 			})
 			if err != nil {
 				errCh <- err
@@ -544,7 +544,7 @@ func TestPostgresPhase10BackfillRechainsLegacyRows(t *testing.T) {
 			payload_after, timestamp, previous_log_hash, current_log_hash
 		) VALUES($1,'journal_entry',$2,'POST',$3,$4,$5,$6,$7)`,
 			uuid.UUID(company), uuid.NewString(), uuid.NewString(),
-			[]byte(fmt.Sprintf(`{"legacy":%d}`, i)), timestamp, legacyHashes[i], hash)
+			fmt.Appendf(nil, `{"legacy":%d}`, i), timestamp, legacyHashes[i], hash)
 		if err != nil {
 			t.Fatalf("insert legacy audit row %d: %v", i, err)
 		}

@@ -193,6 +193,7 @@ func saveEntryTx(ctx context.Context, tx pgx.Tx, entry journal.JournalEntry) err
 	if err != nil {
 		return err
 	}
+	ledgerID := currentLedgerID(ctx)
 
 	classification := string(entry.Classification)
 	if classification == "" {
@@ -229,9 +230,9 @@ func saveEntryTx(ctx context.Context, tx pgx.Tx, entry journal.JournalEntry) err
 		result, err := tx.Exec(ctx,
 			`UPDATE account_moves SET journal_id=$3,period_id=$4,entry_date=$5,posting_date=$6,entry_number=$7,
 			 status=$8,classification=$9,reversed_move_id=$10,entry=$11
-			 WHERE id=$1 AND company_id=$2 AND status=$12`,
+			 WHERE id=$1 AND company_id=$2 AND status=$12 AND ledger_id=$13`,
 			uuid.UUID(entry.ID), uuid.UUID(entry.CompanyID), uuid.UUID(entry.JournalID), uuid.UUID(entry.FiscalPeriodID),
-			effectiveDate, postingDate, entry.SequenceNumber, string(entry.Status), classification, reversedMoveID, data, expectedStatus)
+			effectiveDate, postingDate, entry.SequenceNumber, string(entry.Status), classification, reversedMoveID, data, expectedStatus, ledgerID)
 		if err != nil {
 			return err
 		}
@@ -245,13 +246,13 @@ func saveEntryTx(ctx context.Context, tx pgx.Tx, entry journal.JournalEntry) err
 			return err
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO account_moves(
-			id, company_id, journal_id, period_id, entry_date, posting_date,
+			id, company_id, ledger_id, journal_id, period_id, entry_date, posting_date,
 			entry_number, status, classification, reversed_move_id, entry
-		) VALUES($1, $2, $3, $4, $5, NULL, $6, 'draft', $7, $8, $9)
+		) VALUES($1, $2, $10, $3, $4, $5, NULL, $6, 'draft', $7, $8, $9)
 		ON CONFLICT (id) DO NOTHING`,
 			uuid.UUID(entry.ID), uuid.UUID(entry.CompanyID), uuid.UUID(entry.JournalID),
 			uuid.UUID(entry.FiscalPeriodID), effectiveDate, entry.SequenceNumber,
-			classification, reversedMoveID, draftData); err != nil {
+			classification, reversedMoveID, draftData, ledgerID); err != nil {
 			return err
 		}
 		if err := insertMoveLines(ctx, tx, entry); err != nil {
@@ -260,9 +261,9 @@ func saveEntryTx(ctx context.Context, tx pgx.Tx, entry journal.JournalEntry) err
 		result, err = tx.Exec(ctx,
 			`UPDATE account_moves SET journal_id=$3,period_id=$4,entry_date=$5,posting_date=$6,entry_number=$7,
 			 status=$8,classification=$9,reversed_move_id=$10,entry=$11
-			 WHERE id=$1 AND company_id=$2 AND status=$12`,
+			 WHERE id=$1 AND company_id=$2 AND status=$12 AND ledger_id=$13`,
 			uuid.UUID(entry.ID), uuid.UUID(entry.CompanyID), uuid.UUID(entry.JournalID), uuid.UUID(entry.FiscalPeriodID),
-			effectiveDate, postingDate, entry.SequenceNumber, string(entry.Status), classification, reversedMoveID, data, expectedStatus)
+			effectiveDate, postingDate, entry.SequenceNumber, string(entry.Status), classification, reversedMoveID, data, expectedStatus, ledgerID)
 		if err != nil {
 			return err
 		}
@@ -274,9 +275,9 @@ func saveEntryTx(ctx context.Context, tx pgx.Tx, entry journal.JournalEntry) err
 
 	// Draft insertion/update
 	result, err := tx.Exec(ctx, `INSERT INTO account_moves(
-		id, company_id, journal_id, period_id, entry_date, posting_date,
+		id, company_id, ledger_id, journal_id, period_id, entry_date, posting_date,
 		entry_number, status, classification, reversed_move_id, entry
-	) VALUES($1, $2, $3, $4, $5, NULL, $6, 'draft', $7, $8, $9)
+	) VALUES($1, $2, $10, $3, $4, $5, NULL, $6, 'draft', $7, $8, $9)
 	ON CONFLICT(id) DO UPDATE SET
 		journal_id=EXCLUDED.journal_id,
 		period_id=EXCLUDED.period_id,
@@ -287,10 +288,10 @@ func saveEntryTx(ctx context.Context, tx pgx.Tx, entry journal.JournalEntry) err
 		classification=EXCLUDED.classification,
 		reversed_move_id=EXCLUDED.reversed_move_id,
 		entry=EXCLUDED.entry
-	WHERE account_moves.status='draft'`,
+	WHERE account_moves.status='draft' AND account_moves.ledger_id=EXCLUDED.ledger_id`,
 		uuid.UUID(entry.ID), uuid.UUID(entry.CompanyID), uuid.UUID(entry.JournalID),
 		uuid.UUID(entry.FiscalPeriodID), effectiveDate, entry.SequenceNumber,
-		classification, reversedMoveID, data)
+		classification, reversedMoveID, data, ledgerID)
 	if err != nil {
 		return err
 	}
@@ -305,7 +306,7 @@ func saveEntryTx(ctx context.Context, tx pgx.Tx, entry journal.JournalEntry) err
 // unnest. The per-line loop used one Exec per line, which dominated latency for
 // multi-line entries; all column arrays stay positionally aligned.
 func insertMoveLines(ctx context.Context, tx pgx.Tx, entry journal.JournalEntry) error {
-	if _, err := tx.Exec(ctx, `DELETE FROM account_move_lines WHERE move_id=$1`, uuid.UUID(entry.ID)); err != nil {
+	if _, err := tx.Exec(ctx, `DELETE FROM account_move_lines WHERE move_id=$1 AND ledger_id=$2`, uuid.UUID(entry.ID), currentLedgerID(ctx)); err != nil {
 		return err
 	}
 	if len(entry.Lines) == 0 {
@@ -314,6 +315,7 @@ func insertMoveLines(ctx context.Context, tx pgx.Tx, entry journal.JournalEntry)
 
 	moveIDs := make([]uuid.UUID, len(entry.Lines))
 	companyIDs := make([]uuid.UUID, len(entry.Lines))
+	ledgerIDs := make([]string, len(entry.Lines))
 	lineIDs := make([]uuid.UUID, len(entry.Lines))
 	accountIDs := make([]uuid.UUID, len(entry.Lines))
 	debits := make([]string, len(entry.Lines))
@@ -355,6 +357,7 @@ func insertMoveLines(ctx context.Context, tx pgx.Tx, entry journal.JournalEntry)
 
 		moveIDs[i] = uuid.UUID(entry.ID)
 		companyIDs[i] = uuid.UUID(entry.CompanyID)
+		ledgerIDs[i] = currentLedgerID(ctx)
 		lineIDs[i] = lineID
 		accountIDs[i] = uuid.UUID(line.AccountID)
 		debits[i] = line.FunctionalDebit.Amount().String()
@@ -371,23 +374,23 @@ func insertMoveLines(ctx context.Context, tx pgx.Tx, entry journal.JournalEntry)
 
 	_, err := tx.Exec(ctx, `
 		INSERT INTO account_move_lines (
-			move_id, company_id, line_id, account_id,
+			move_id, company_id, ledger_id, line_id, account_id,
 			debit, credit, amount_currency, currency_id, transaction_amount_minor,
 			transaction_currency, exchange_rate, functional_debit_minor, functional_credit_minor, line_data
 		)
-		SELECT move_id, company_id, line_id, account_id,
+		SELECT move_id, company_id, ledger_id, line_id, account_id,
 			debit, credit, amount_currency, currency_id, transaction_amount_minor,
 			transaction_currency, exchange_rate, functional_debit_minor, functional_credit_minor, line_data
 		FROM unnest(
-			$1::uuid[], $2::uuid[], $3::uuid[], $4::uuid[],
-			$5::numeric[], $6::numeric[], $7::numeric[], $8::varchar[], $9::bigint[],
-			$10::varchar[], $11::numeric[], $12::bigint[], $13::bigint[], $14::jsonb[]
+			$1::uuid[], $2::uuid[], $3::varchar[], $4::uuid[], $5::uuid[],
+			$6::numeric[], $7::numeric[], $8::numeric[], $9::varchar[], $10::bigint[],
+			$11::varchar[], $12::numeric[], $13::bigint[], $14::bigint[], $15::jsonb[]
 		) AS lines(
-			move_id, company_id, line_id, account_id,
+			move_id, company_id, ledger_id, line_id, account_id,
 			debit, credit, amount_currency, currency_id, transaction_amount_minor,
 			transaction_currency, exchange_rate, functional_debit_minor, functional_credit_minor, line_data
 		)`,
-		moveIDs, companyIDs, lineIDs, accountIDs,
+		moveIDs, companyIDs, ledgerIDs, lineIDs, accountIDs,
 		debits, credits, amounts, currencies, txMinorUnits,
 		txCurrencies, exchangeRates, functionalDebits, functionalCredits, lineData)
 	return err

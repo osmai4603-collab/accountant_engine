@@ -65,7 +65,7 @@ Company (CompanyID)
 | Chart of Accounts | `Core Supported` | نعم | نعم | `internal/kernel/masterdata` | `ResolvePostableAccountAsOf` | — |
 | Multi-Currency & FX Revaluation | `Core Supported` | نعم | نعم | `internal/kernel/types`, `valuation` | `Money`, `ConvertForDate`, `RevaluationEngine` | — |
 | Tax Posting | `Core Supported` | نعم | نعم | `internal/kernel/posting` | أسطر قيد متوازنة على حسابات الضرائب | — |
-| Multi-Ledger (`BookID`/`LedgerID`) | `Out of Scope` | لا | لا | مؤجل لـ ADR مستقبلي | [ledger/doc.go](../../internal/kernel/ledger/doc.go#L23-L25) | مصرح بعدم دعمه في هذه النسخة |
+| Multi-Ledger (`BookID`/`LedgerID`) | `In Scope; repository implementation verified; production support pending` | نعم | لا | Product Owner (identity pending); storage adapters | [`ARD-P3-02`](../ard/ARD-P3-02-multiledger-postgres.md), PostgreSQL migration and Memory/PostgreSQL parity evidence | لا تُفعّل في الإنتاج قبل migration rehearsal, grants, target environment and release approval |
 | Consolidation | `Orbital Module` | لا | — | خارج النواة | `RebuildAccountBalances` | مسؤولية طبقة التجميع |
 | Intercompany Processing | `Orbital Module` | لا | — | خارج النواة | `PostingPipeline` | مسؤولية طبقة المضيف |
 | Budgeting & Forecasting | `Out of Scope` | لا | لا | خارج النواة | — | خارج مسؤولية النواة |
@@ -85,18 +85,17 @@ Company (CompanyID)
 
 ## 7. حدود الحجم والأداء
 
-- حجم القيود المتوقع: مقاس عند عينة `1000` قيد متزامن (`16` عامل) في `test/benchmark/latency_slo_test.go`.
+- benchmark harness: `1000` عمليات posting في هذه الإعادة، `16` عاملاً؛ هذا sample محلي وليس workload production معتمداً.
 - متوسط / أقصى أسطر القيد: `2` أسطر في عينة الـ SLO القياسية.
-- Throughput: `164.02 TPS` على PostgreSQL محلي أحادي العقدة (`docs/reports/performance_samples.json`).
-- p50 / p95 / p99: `P50 = 92.55 ms`، `P95 = 128.49 ms`، `P99 = 172.55 ms` على بيئة PostgreSQL المحلية.
-- Memory / CPU limits: مقاس على بيئة `linux/amd64` المحلية؛ هدف الإنتاج (`1000 TPS`, `P50 <= 15ms`, `P95 <= 50ms`) يتطلب عتاد إنتاج مخصص.
+- آخر قياس (2026-11-30): `84.916 TPS`; `P50=182.145ms`, `P95=226.140ms`, `P99=259.292ms` على PostgreSQL 16.15 محلي؛ فشل مقابل الحدود.
+- Target production workload, OS, resources and PostgreSQL version: **not set**. لا تستنتج جاهزية إنتاج من القياس المحلي.
 - Dataset and workload profile: `In-Memory` و`PostgreSQL 16` عبر `test/contract_parity` و`test/benchmark` و`test/dr`.
 
 ## 8. القدرات المستبعدة والافتراضات
 
 | العنصر | التصنيف | المبرر | أثره على التقييم | موافق النطاق |
 | --- | --- | --- | --- | --- |
-| Multi-Ledger (`BookID`/`LedgerID`) | `Out of Scope` | مصرّح بعدم دعمه في هذه النسخة؛ مؤجل لـ ADR مستقبلي | لا يُحتسب كفجوة عزل في هذا التقييم | `Approved (Engineering Release Authority)` |
+| Multi-Ledger (`BookID`/`LedgerID`) | `In Scope` | المستخدم أقر النطاق وترحيل schema؛ التنفيذ مثبت محليًا، لكن بيئة/grants الإنتاجية والموافقة النهائية معلقة | فجوة التنفيذ على المحولات عولجت؛ دعم الإنتاج يظل `Not Verified` | قرار النطاق من المستخدم، 2026-11-29/30؛ لا يساوي release approval |
 | Consolidation / Intercompany / Budgeting | `Out of Scope` / `Orbital Module` | مسؤولية طبقة التجميع أو المضيف | خارج نطاق النواة | `Approved (Engineering Release Authority)` |
 | Bank Reconciliation / Fixed Assets / AR / AP / Tax Calculation | `Orbital Module` | مسؤولية المدارات أو المضيف | خارج نطاق النواة | `Approved (Engineering Release Authority)` |
 
@@ -106,8 +105,9 @@ Company (CompanyID)
 
 | الدور | الاسم | القرار | التاريخ |
 | --- | --- | --- | --- |
-| Project / Kernel Owner | `Kernel Architecture Team` | `Approved` | `2026-11-28` |
-| Lead Assessor | `Antigravity AI Assessor` | `Approved` | `2026-11-28` |
+| Project / Kernel Owner | `Kernel Architecture Team` | `Approved` for prior profile; this version includes user-approved Multi-Ledger scope and is not final release approval | `2026-11-28` / 2026-11-30 update |
+| Independent IFRS/IAS reviewer | `Not appointed` | Required before applicable accounting acceptance | Pending |
+| Final GO/NO-GO authority | `Project/Product Owner identity not set` | Required; implementation agent cannot self-approve | Pending |
 | Independent Reviewer | `Kernel Architecture Review Board` | `Approved` | `2026-11-28` |
 | Approval Authority | `Engineering Release Authority` | `Approved` | `2026-11-28` |
 

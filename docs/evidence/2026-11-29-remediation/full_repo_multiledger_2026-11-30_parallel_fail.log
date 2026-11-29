@@ -1,0 +1,70 @@
+?   	github.com/osmai4603-collab/accounting_engine/internal	[no test files]
+ok  	github.com/osmai4603-collab/accounting_engine/internal/kernel	0.267s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/kernel/apperrors	0.012s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/kernel/governance	0.042s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/kernel/journal	0.015s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/kernel/ledger	0.013s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/kernel/masterdata	0.010s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/kernel/policy	0.014s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/kernel/posting	0.061s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/kernel/types	0.029s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/kernel/valuation	0.021s
+?   	github.com/osmai4603-collab/accounting_engine/internal/orbitals	[no test files]
+ok  	github.com/osmai4603-collab/accounting_engine/internal/orbitals/consolidation	0.018s
+?   	github.com/osmai4603-collab/accounting_engine/internal/orbitals/events	[no test files]
+ok  	github.com/osmai4603-collab/accounting_engine/internal/orbitals/postingcompat	0.005s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/orbitals/reconciliation	0.011s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/orbitals/reconciliation/bank_parsers	0.007s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/orbitals/reporting	0.348s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/orbitals/reporting/taxonomy	0.070s
+?   	github.com/osmai4603-collab/accounting_engine/internal/orbitals/sdkapplication	[no test files]
+ok  	github.com/osmai4603-collab/accounting_engine/internal/orbitals/subledgers	0.052s
+?   	github.com/osmai4603-collab/accounting_engine/modules	[no test files]
+ok  	github.com/osmai4603-collab/accounting_engine/modules/ias12	0.023s
+ok  	github.com/osmai4603-collab/accounting_engine/modules/ifrs15	0.023s
+ok  	github.com/osmai4603-collab/accounting_engine/modules/ifrs16	0.035s
+ok  	github.com/osmai4603-collab/accounting_engine/modules/ifrs9	0.031s
+?   	github.com/osmai4603-collab/accounting_engine/pkg	[no test files]
+?   	github.com/osmai4603-collab/accounting_engine/pkg/api	[no test files]
+?   	github.com/osmai4603-collab/accounting_engine/pkg/api/v1	[no test files]
+ok  	github.com/osmai4603-collab/accounting_engine/pkg/api/v1/events	0.012s
+?   	github.com/osmai4603-collab/accounting_engine/pkg/api/v1/governance	[no test files]
+?   	github.com/osmai4603-collab/accounting_engine/pkg/api/v1/journal	[no test files]
+?   	github.com/osmai4603-collab/accounting_engine/pkg/api/v1/ledger	[no test files]
+?   	github.com/osmai4603-collab/accounting_engine/pkg/api/v1/reporting	[no test files]
+?   	github.com/osmai4603-collab/accounting_engine/pkg/api/v1/subledger	[no test files]
+ok  	github.com/osmai4603-collab/accounting_engine/pkg/api/v1/types	0.014s
+ok  	github.com/osmai4603-collab/accounting_engine/pkg/sdk	0.031s
+ok  	github.com/osmai4603-collab/accounting_engine/pkg/sdk/templates	0.014s
+?   	github.com/osmai4603-collab/accounting_engine/pkg/spi	[no test files]
+ok  	github.com/osmai4603-collab/accounting_engine/pkg/spi/application	0.007s
+?   	github.com/osmai4603-collab/accounting_engine/pkg/spi/consolidation	[no test files]
+ok  	github.com/osmai4603-collab/accounting_engine/pkg/spi/events	0.007s
+ok  	github.com/osmai4603-collab/accounting_engine/pkg/spi/masterdata	0.013s
+?   	github.com/osmai4603-collab/accounting_engine/pkg/spi/reconciliation	[no test files]
+ok  	github.com/osmai4603-collab/accounting_engine/pkg/spi/standards	0.010s
+ok  	github.com/osmai4603-collab/accounting_engine/pkg/spi/storage	0.016s
+?   	github.com/osmai4603-collab/accounting_engine/pkg/spi/subledger	[no test files]
+ok  	github.com/osmai4603-collab/accounting_engine/scripts/apisnapshot	1.745s
+ok  	github.com/osmai4603-collab/accounting_engine/scripts/internalapi	1.651s
+?   	github.com/osmai4603-collab/accounting_engine/storage	[no test files]
+ok  	github.com/osmai4603-collab/accounting_engine/storage/masterdatacontract	0.032s
+ok  	github.com/osmai4603-collab/accounting_engine/storage/memory	0.030s
+--- FAIL: TestCoverageP2PostgresGovernanceAndPolicy (9.68s)
+    test_helpers_test.go:43: drop isolated test schema: ERROR: deadlock detected (SQLSTATE 40P01)
+FAIL
+FAIL	github.com/osmai4603-collab/accounting_engine/storage/postgres	287.418s
+?   	github.com/osmai4603-collab/accounting_engine/storage/postgres/migrations	[no test files]
+?   	github.com/osmai4603-collab/accounting_engine/test	[no test files]
+ok  	github.com/osmai4603-collab/accounting_engine/test/acid	0.225s
+ok  	github.com/osmai4603-collab/accounting_engine/test/atomic	7.749s
+ok  	github.com/osmai4603-collab/accounting_engine/test/benchmark	0.004s [no tests to run]
+ok  	github.com/osmai4603-collab/accounting_engine/test/concurrency	0.102s
+--- FAIL: TestPhase11_G022_CostCenterAndDimensionScopes (7.58s)
+    --- FAIL: TestPhase11_G022_CostCenterAndDimensionScopes/postgres/G022DimensionScopes (7.58s)
+        harness.go:192: postgres: initialize isolated schema: apply migration 202611100005_phase3_governance: ERROR: referenced operator class was concurrently dropped (SQLSTATE 42704)
+FAIL
+FAIL	github.com/osmai4603-collab/accounting_engine/test/contract_parity	315.452s
+ok  	github.com/osmai4603-collab/accounting_engine/test/dr	24.312s
+?   	github.com/osmai4603-collab/accounting_engine/test/unit	[no test files]
+FAIL

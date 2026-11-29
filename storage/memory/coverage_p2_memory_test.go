@@ -332,11 +332,12 @@ func TestCoverageP2MemoryCloneAndCopyState(t *testing.T) {
 	src.policyVersions[policyKey] = storage.PolicyVersion{EffectiveTo: &effectiveTo, Payload: []byte(`{"a":1}`)}
 	src.journalSequences["seq"] = 7
 	src.entries[companyID] = map[types.JournalEntryID]journal.JournalEntry{entryID: p2MemoryEntry(companyID, journalID, accountID, entryID)}
-	src.balances[accountBalanceKey{companyID: companyID, accountID: accountID, currency: "USD"}] = decimal.NewFromInt(12)
+	src.balances[accountBalanceKey{companyID: companyID, ledgerID: storage.DefaultLedgerID, accountID: accountID, currency: "USD"}] = decimal.NewFromInt(12)
 	src.auditRecords = []storage.AuditRecord{{CompanyID: companyID, EntityID: entryID.String()}}
 	src.auditLastHash = "hash"
-	src.governanceAuditLogs[companyID] = []publicgovernance.AuditLog{{ID: 1, SequenceNumber: 1, Payload: []byte(`{}`)}}
-	src.governanceCheckpoints[companyID] = publicgovernance.AuditCheckpoint{CompanyID: companyID, SequenceNumber: 1}
+	primaryLedgerKey := ledgerStateKey{companyID: companyID, ledgerID: storage.DefaultLedgerID}
+	src.governanceAuditLogs[primaryLedgerKey] = []publicgovernance.AuditLog{{ID: 1, SequenceNumber: 1, Payload: []byte(`{}`)}}
+	src.governanceCheckpoints[primaryLedgerKey] = publicgovernance.AuditCheckpoint{CompanyID: companyID, SequenceNumber: 1}
 	idKey := idempotencyKey{companyID: companyID, key: "k", scope: "s"}
 	src.idempotency[idKey] = storage.IdempotencyRecord{CompanyID: companyID, Key: "k"}
 	src.eventIngestions["evt"] = publicevents.Ingestion{IdempotencyKey: "evt"}
@@ -357,7 +358,7 @@ func TestCoverageP2MemoryCloneAndCopyState(t *testing.T) {
 	if cloned.journalSequences["seq"] != 7 {
 		t.Fatal("clone lost journal sequence")
 	}
-	if got := cloned.governanceAuditLogs[companyID][0].Payload; string(got) != "{}" {
+	if got := cloned.governanceAuditLogs[primaryLedgerKey][0].Payload; string(got) != "{}" {
 		t.Fatalf("clone audit payload = %s", got)
 	}
 	if got := getClosingMap(cloned, false)[companyID][yearID].ClosingEntryIDs; len(got) != 1 || got[0] != entryID {

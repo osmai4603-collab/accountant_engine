@@ -18,8 +18,14 @@ import (
 
 type accountBalanceKey struct {
 	companyID types.CompanyID
+	ledgerID  string
 	accountID types.AccountID
 	currency  string
+}
+
+type ledgerStateKey struct {
+	companyID types.CompanyID
+	ledgerID  string
 }
 
 type accountVersionKey struct {
@@ -76,8 +82,8 @@ type Driver struct {
 	balances              map[accountBalanceKey]decimal.Decimal
 	auditRecords          []storage.AuditRecord
 	auditLastHash         string
-	governanceAuditLogs   map[types.CompanyID][]publicgovernance.AuditLog
-	governanceCheckpoints map[types.CompanyID]publicgovernance.AuditCheckpoint
+	governanceAuditLogs   map[ledgerStateKey][]publicgovernance.AuditLog
+	governanceCheckpoints map[ledgerStateKey]publicgovernance.AuditCheckpoint
 	idempotency           map[idempotencyKey]storage.IdempotencyRecord
 
 	// Public event ingestion
@@ -104,8 +110,8 @@ func newDriver() *Driver {
 		entries:               make(map[types.CompanyID]map[types.JournalEntryID]journal.JournalEntry),
 		balances:              make(map[accountBalanceKey]decimal.Decimal),
 		auditRecords:          make([]storage.AuditRecord, 0),
-		governanceAuditLogs:   make(map[types.CompanyID][]publicgovernance.AuditLog),
-		governanceCheckpoints: make(map[types.CompanyID]publicgovernance.AuditCheckpoint),
+		governanceAuditLogs:   make(map[ledgerStateKey][]publicgovernance.AuditLog),
+		governanceCheckpoints: make(map[ledgerStateKey]publicgovernance.AuditCheckpoint),
 		idempotency:           make(map[idempotencyKey]storage.IdempotencyRecord),
 		eventIngestions:       make(map[string]publicevents.Ingestion),
 		eventMappings:         make(map[string]publicevents.AccountMapping),
@@ -132,8 +138,8 @@ func (d *Driver) clone() *Driver {
 		balances:              make(map[accountBalanceKey]decimal.Decimal, len(d.balances)),
 		auditRecords:          make([]storage.AuditRecord, len(d.auditRecords)),
 		auditLastHash:         d.auditLastHash,
-		governanceAuditLogs:   make(map[types.CompanyID][]publicgovernance.AuditLog, len(d.governanceAuditLogs)),
-		governanceCheckpoints: make(map[types.CompanyID]publicgovernance.AuditCheckpoint, len(d.governanceCheckpoints)),
+		governanceAuditLogs:   make(map[ledgerStateKey][]publicgovernance.AuditLog, len(d.governanceAuditLogs)),
+		governanceCheckpoints: make(map[ledgerStateKey]publicgovernance.AuditCheckpoint, len(d.governanceCheckpoints)),
 		idempotency:           make(map[idempotencyKey]storage.IdempotencyRecord, len(d.idempotency)),
 		eventIngestions:       make(map[string]publicevents.Ingestion, len(d.eventIngestions)),
 		eventMappings:         make(map[string]publicevents.AccountMapping, len(d.eventMappings)),
@@ -206,11 +212,11 @@ func (d *Driver) clone() *Driver {
 		cp.balances[k] = v
 	}
 	copy(cp.auditRecords, d.auditRecords)
-	for companyID, logs := range d.governanceAuditLogs {
-		cp.governanceAuditLogs[companyID] = append([]publicgovernance.AuditLog(nil), logs...)
+	for key, logs := range d.governanceAuditLogs {
+		cp.governanceAuditLogs[key] = append([]publicgovernance.AuditLog(nil), logs...)
 	}
-	for companyID, checkpoint := range d.governanceCheckpoints {
-		cp.governanceCheckpoints[companyID] = checkpoint
+	for key, checkpoint := range d.governanceCheckpoints {
+		cp.governanceCheckpoints[key] = checkpoint
 	}
 	for k, v := range d.idempotency {
 		cp.idempotency[k] = v

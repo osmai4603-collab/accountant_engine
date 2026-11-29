@@ -1,0 +1,13 @@
+{
+  "scenario": "posting_pipeline",
+  "adapter": "postgres",
+  "samples": 1000,
+  "duration": "6.984s",
+  "tps": 143.19170116401156,
+  "p50_ms": 103.486,
+  "p95_ms": 163.698,
+  "p99_ms": 276.065,
+  "min_ms": 74.015,
+  "max_ms": 320.158,
+  "recorded_utc": "2026-11-29T20:17:23.939362558Z"
+}

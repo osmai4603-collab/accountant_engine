@@ -234,9 +234,10 @@ func TestPhase11_RevaluationScopeIsSeparateFromPostAndReverse(t *testing.T) {
 				}
 			})
 		}
-		// The reversal removes the original posting's balance and the
-		// revaluation adds its own 100 back.
-		phase7RequireBalance(t, ctx, h, f, "0")
+		// Reversed originals remain posted accounting facts alongside their
+		// reversing entries. The post and reversal net to zero; revaluation
+		// contributes its independent debit of 100.
+		phase7RequireBalance(t, ctx, h, f, "100")
 	})
 }
 

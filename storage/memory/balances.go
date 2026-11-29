@@ -14,10 +14,9 @@ import (
 
 var _ storage.TransactionBalanceReader = (*Driver)(nil)
 
-// GetAccountBalance derives the balance from committed, posted entries so the
-// as-of boundary and functional-currency resolution follow the same rules as
-// the PostgreSQL adapter. A reversal replaces its original because the
-// original entry is moved to the reversed state at commit time.
+// GetAccountBalance derives the balance from committed accounting facts.
+// Reversed originals remain posted facts alongside their reversing entries;
+// counting both preserves the net ledger balance after a reversal.
 func (d *Driver) GetAccountBalance(ctx context.Context, companyID types.CompanyID, accountID types.AccountID, asOf time.Time, currency string) (decimal.Decimal, error) {
 	if err := ctx.Err(); err != nil {
 		return decimal.Zero, err
@@ -36,7 +35,7 @@ func (d *Driver) GetAccountBalance(ctx context.Context, companyID types.CompanyI
 		if !d.entryVisibleInLedger(ctx, entry.ID) {
 			continue
 		}
-		if entry.Status != journal.EntryPosted {
+		if entry.Status != journal.EntryPosted && entry.Status != journal.EntryReversed {
 			continue
 		}
 		if !asOf.IsZero() && entry.PostingDate.After(asOf) {

@@ -39,6 +39,8 @@ func (d *Driver) SaveDraft(ctx context.Context, entry journal.JournalEntry) erro
 	}
 	if existing, exists := eMap[entry.ID]; exists && existing.Status != journal.EntryDraft {
 		return fmt.Errorf("memory: cannot modify non-draft journal entry %s with status %s", entry.ID, existing.Status)
+	} else if exists && !d.entryVisibleInLedger(ctx, entry.ID) {
+		return ErrEntryNotFound
 	}
 
 	entry.Status = journal.EntryDraft
@@ -67,6 +69,9 @@ func (d *Driver) CancelDraft(ctx context.Context, entry journal.JournalEntry) er
 	}
 	existing, exists := eMap[entry.ID]
 	if !exists {
+		return ErrEntryNotFound
+	}
+	if !d.entryVisibleInLedger(ctx, entry.ID) {
 		return ErrEntryNotFound
 	}
 	if existing.Status != journal.EntryDraft {
@@ -106,7 +111,7 @@ func (d *Driver) NextSequence(ctx context.Context, companyID types.CompanyID, jo
 	if d.readOnly {
 		return 0, ErrReadOnlyTransaction
 	}
-	key := fmt.Sprintf("%s:%s", companyID.String(), journalID.String())
+	key := fmt.Sprintf("%s:%s:%s", companyID.String(), activeLedgerID(ctx), journalID.String())
 	d.journalSequences[key]++
 	return d.journalSequences[key], nil
 }
@@ -119,7 +124,7 @@ type postingSnapshot struct {
 	balances            map[accountBalanceKey]decimal.Decimal
 	auditRecords        []storage.AuditRecord
 	auditLastHash       string
-	governanceAuditLogs map[types.CompanyID][]publicgovernance.AuditLog
+	governanceAuditLogs map[ledgerStateKey][]publicgovernance.AuditLog
 }
 
 func (d *Driver) snapshotPostingState() postingSnapshot {
@@ -128,14 +133,14 @@ func (d *Driver) snapshotPostingState() postingSnapshot {
 		balances:            make(map[accountBalanceKey]decimal.Decimal, len(d.balances)),
 		auditRecords:        append([]storage.AuditRecord(nil), d.auditRecords...),
 		auditLastHash:       d.auditLastHash,
-		governanceAuditLogs: make(map[types.CompanyID][]publicgovernance.AuditLog, len(d.governanceAuditLogs)),
+		governanceAuditLogs: make(map[ledgerStateKey][]publicgovernance.AuditLog, len(d.governanceAuditLogs)),
 	}
-	for companyID, logs := range d.governanceAuditLogs {
+	for key, logs := range d.governanceAuditLogs {
 		copied := make([]publicgovernance.AuditLog, len(logs))
 		for i, log := range logs {
 			copied[i] = cloneAuditLog(log)
 		}
-		snapshot.governanceAuditLogs[companyID] = copied
+		snapshot.governanceAuditLogs[key] = copied
 	}
 	for companyID, companyEntries := range d.entries {
 		copied := make(map[types.JournalEntryID]journal.JournalEntry, len(companyEntries))
@@ -156,6 +161,32 @@ func (d *Driver) restorePostingState(snapshot postingSnapshot) {
 	d.auditRecords = snapshot.auditRecords
 	d.auditLastHash = snapshot.auditLastHash
 	d.governanceAuditLogs = snapshot.governanceAuditLogs
+}
+
+func (d *Driver) ensureLedgerCreatedAuditLocked(ctx context.Context, companyID types.CompanyID) error {
+	ledgerID := activeLedgerID(ctx)
+	if ledgerID == storage.DefaultLedgerID {
+		return nil // the primary ledger predates the multi-ledger registry
+	}
+	key := ledgerStateKey{companyID: companyID, ledgerID: ledgerID}
+	if len(d.governanceAuditLogs[key]) != 0 {
+		return nil
+	}
+	_, err := d.appendAuditLogAtomicLocked(publicgovernance.AuditLog{
+		CompanyID: companyID, EntityType: "ledger", EntityID: ledgerID,
+		Action: "ledger.created", ActorID: actorForAudit(ctx),
+		Reason:  "ledger initialized on first accounting operation",
+		Payload: []byte(`{"ledger_id":"` + ledgerID + `"}`), Timestamp: time.Now().UTC(),
+	}, ledgerID)
+	return err
+}
+
+func actorForAudit(ctx context.Context) string {
+	actor, ok := storage.ActorFromContext(ctx)
+	if !ok {
+		return "system"
+	}
+	return actor
 }
 
 // acquireNamedLock is the memory adapter's real lock primitive. It is
@@ -250,11 +281,19 @@ func (d *Driver) commitPostingLocked(ctx context.Context, commit storage.Posting
 		}
 		return journal.JournalEntry{}, err
 	}
+	if err := d.ensureLedgerCreatedAuditLocked(ctx, entry.CompanyID); err != nil {
+		return fail(err)
+	}
 
 	eMap, ok := d.entries[entry.CompanyID]
 	if !ok {
 		eMap = make(map[types.JournalEntryID]journal.JournalEntry)
 		d.entries[entry.CompanyID] = eMap
+	}
+	if existing, exists := eMap[entry.ID]; exists && !d.entryVisibleInLedger(ctx, entry.ID) {
+		return fail(fmt.Errorf("%w: entry belongs to another ledger", storage.ErrScopeViolation))
+	} else if exists && existing.Status != journal.EntryDraft && commit.Operation != storage.OperationReverse {
+		return fail(fmt.Errorf("memory: cannot modify non-draft journal entry %s with status %s", entry.ID, existing.Status))
 	}
 
 	// If reversal operation
@@ -263,7 +302,7 @@ func (d *Driver) commitPostingLocked(ctx context.Context, commit storage.Posting
 			return fail(errors.New("memory: original entry id required for reversal"))
 		}
 		orig, ok := eMap[*commit.OriginalEntryID]
-		if !ok {
+		if !ok || !d.entryVisibleInLedger(ctx, *commit.OriginalEntryID) {
 			return fail(fmt.Errorf("memory: original entry %s not found", commit.OriginalEntryID.String()))
 		}
 		if orig.Status == journal.EntryReversed || orig.ReversedByID != nil {
@@ -309,6 +348,7 @@ func (d *Driver) commitPostingLocked(ctx context.Context, commit storage.Posting
 		}
 		key := accountBalanceKey{
 			companyID: entry.CompanyID,
+			ledgerID:  activeLedgerID(ctx),
 			accountID: line.AccountID,
 			currency:  cur,
 		}
@@ -345,7 +385,7 @@ func (d *Driver) commitPostingLocked(ctx context.Context, commit storage.Posting
 		CorrelationID: auditRec.CorrelationID,
 		Payload:       auditRec.Payload,
 		Timestamp:     auditRec.OccurredAt,
-	}); err != nil {
+	}, activeLedgerID(ctx)); err != nil {
 		return fail(err)
 	}
 
@@ -354,6 +394,7 @@ func (d *Driver) commitPostingLocked(ctx context.Context, commit storage.Posting
 	}
 
 	eMap[entry.ID] = cloneEntry(entry)
+	d.setEntryLedger(ctx, entry.ID)
 	if commit.Idempotency != nil {
 		record := d.idempotency[idempotencyRecordKey]
 		record.Status = storage.IdempotencyCompleted

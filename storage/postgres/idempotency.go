@@ -62,7 +62,7 @@ func claimIdempotencyTx(ctx context.Context, tx pgx.Tx, record storage.Idempoten
 	if record.Scope != "" {
 		return claimScopedIdempotencyTx(ctx, tx, record)
 	}
-	lockIdentity := fmt.Sprintf("company=%s|key=%s", record.CompanyID.String(), record.Key)
+	lockIdentity := fmt.Sprintf("company=%s|ledger=%s|key=%s", record.CompanyID.String(), currentLedgerID(ctx), record.Key)
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, lockIdentity); err != nil {
 		return storage.IdempotencyRecord{}, false, err
 	}
@@ -73,16 +73,16 @@ func claimIdempotencyTx(ctx context.Context, tx pgx.Tx, record storage.Idempoten
 	if record.Scope == "" {
 		scanErr = tx.QueryRow(ctx, `SELECT company_id, idempotency_key, operation, COALESCE(scope, ''), payload_hash,
 			status, entry_id, response, created_at, updated_at
-			FROM posting_idempotency WHERE company_id=$1 AND idempotency_key=$2
+			FROM posting_idempotency WHERE company_id=$1 AND ledger_id=$2 AND idempotency_key=$3
 			ORDER BY created_at ASC LIMIT 1`,
-			uuid.UUID(record.CompanyID), record.Key).Scan(
+			uuid.UUID(record.CompanyID), currentLedgerID(ctx), record.Key).Scan(
 			&existing.CompanyID, &existing.Key, &existing.Operation, &existing.Scope, &existing.PayloadHash,
 			&existing.Status, &entryID, &existing.Response, &existing.CreatedAt, &existing.UpdatedAt)
 	} else {
 		scanErr = tx.QueryRow(ctx, `SELECT company_id, idempotency_key, operation, COALESCE(scope, ''), payload_hash,
 			status, entry_id, response, created_at, updated_at
-			FROM posting_idempotency WHERE company_id=$1 AND scope=$2`,
-			uuid.UUID(record.CompanyID), record.Scope).Scan(
+			FROM posting_idempotency WHERE company_id=$1 AND ledger_id=$2 AND scope=$3`,
+			uuid.UUID(record.CompanyID), currentLedgerID(ctx), record.Scope).Scan(
 			&existing.CompanyID, &existing.Key, &existing.Operation, &existing.Scope, &existing.PayloadHash,
 			&existing.Status, &entryID, &existing.Response, &existing.CreatedAt, &existing.UpdatedAt)
 	}
@@ -106,9 +106,9 @@ func claimIdempotencyTx(ctx context.Context, tx pgx.Tx, record storage.Idempoten
 	record.CreatedAt = now
 	record.UpdatedAt = now
 	_, err := tx.Exec(ctx, `INSERT INTO posting_idempotency(
-		company_id, idempotency_key, operation, scope, payload_hash, status, created_at, updated_at
-	) VALUES($1, $2, $3, $4, $5, $6, $7, $8)`,
-		uuid.UUID(record.CompanyID), record.Key, record.Operation, record.Scope, record.PayloadHash,
+		company_id, ledger_id, idempotency_key, operation, scope, payload_hash, status, created_at, updated_at
+	) VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+		uuid.UUID(record.CompanyID), currentLedgerID(ctx), record.Key, record.Operation, record.Scope, record.PayloadHash,
 		record.Status, now, now)
 	if err != nil {
 		var pgErr *pgconn.PgError
@@ -134,11 +134,11 @@ func claimScopedIdempotencyTx(ctx context.Context, tx pgx.Tx, record storage.Ide
 	batch := &pgx.Batch{}
 	var inserted bool
 	batch.Queue(`INSERT INTO posting_idempotency(
-		company_id, idempotency_key, operation, scope, payload_hash, status, created_at, updated_at
-	) VALUES($1, $2, $3, $4, $5, $6, $7, $8)
-	ON CONFLICT (company_id, scope) DO NOTHING
+		company_id, ledger_id, idempotency_key, operation, scope, payload_hash, status, created_at, updated_at
+	) VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9)
+	ON CONFLICT (company_id, ledger_id, scope) DO NOTHING
 	RETURNING scope`,
-		uuid.UUID(record.CompanyID), record.Key, record.Operation, record.Scope, record.PayloadHash,
+		uuid.UUID(record.CompanyID), currentLedgerID(ctx), record.Key, record.Operation, record.Scope, record.PayloadHash,
 		record.Status, now, now).Exec(func(tag pgconn.CommandTag) error {
 		inserted = tag.RowsAffected() == 1
 		return nil
@@ -149,8 +149,8 @@ func claimScopedIdempotencyTx(ctx context.Context, tx pgx.Tx, record storage.Ide
 	var scanErr error
 	batch.Queue(`SELECT company_id, idempotency_key, operation, COALESCE(scope, ''), payload_hash,
 		status, entry_id, response, created_at, updated_at
-		FROM posting_idempotency WHERE company_id=$1 AND scope=$2`,
-		uuid.UUID(record.CompanyID), record.Scope).QueryRow(func(row pgx.Row) error {
+		FROM posting_idempotency WHERE company_id=$1 AND ledger_id=$2 AND scope=$3`,
+		uuid.UUID(record.CompanyID), currentLedgerID(ctx), record.Scope).QueryRow(func(row pgx.Row) error {
 		scanErr = row.Scan(
 			&existing.CompanyID, &existing.Key, &existing.Operation, &existing.Scope, &existing.PayloadHash,
 			&existing.Status, &entryID, &existing.Response, &existing.CreatedAt, &existing.UpdatedAt)
@@ -185,9 +185,9 @@ func lookupIdempotencyTx(ctx context.Context, tx pgx.Tx, companyID types.Company
 	var entryID *uuid.UUID
 	err := tx.QueryRow(ctx, `SELECT company_id, idempotency_key, operation, COALESCE(scope, ''), payload_hash,
 		status, entry_id, response, created_at, updated_at
-		FROM posting_idempotency WHERE company_id=$1 AND idempotency_key=$2
+		FROM posting_idempotency WHERE company_id=$1 AND ledger_id=$2 AND idempotency_key=$3
 		ORDER BY created_at DESC LIMIT 1`,
-		uuid.UUID(companyID), key).Scan(
+		uuid.UUID(companyID), currentLedgerID(ctx), key).Scan(
 		&record.CompanyID, &record.Key, &record.Operation, &record.Scope, &record.PayloadHash,
 		&record.Status, &entryID, &record.Response, &record.CreatedAt, &record.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -216,13 +216,27 @@ func completeIdempotencyTx(ctx context.Context, tx pgx.Tx, companyID types.Compa
 // durable result and the idempotency completion cannot diverge.
 func completeIdempotencyRecordTx(ctx context.Context, tx pgx.Tx, record storage.IdempotencyRecord, entryID types.JournalEntryID, response []byte) error {
 	now := time.Now().UTC()
+	var ownerLedger string
+	if err := tx.QueryRow(ctx, `SELECT ledger_id FROM account_moves WHERE company_id=$1 AND ledger_id=$2 AND id=$3`, uuid.UUID(record.CompanyID), currentLedgerID(ctx), uuid.UUID(entryID)).Scan(&ownerLedger); err != nil {
+		return fmt.Errorf("postgres: cannot complete idempotency for missing entry %s: %w", entryID, err)
+	}
+	if ownerLedger != currentLedgerID(ctx) {
+		return fmt.Errorf("%w: idempotency ledger %q does not own entry ledger %q", storage.ErrScopeViolation, currentLedgerID(ctx), ownerLedger)
+	}
+	var recordLedger string
+	if err := tx.QueryRow(ctx, `SELECT ledger_id FROM posting_idempotency WHERE company_id=$1 AND ledger_id=$2 AND idempotency_key=$3`, uuid.UUID(record.CompanyID), currentLedgerID(ctx), record.Key).Scan(&recordLedger); err != nil {
+		return fmt.Errorf("postgres: cannot complete missing idempotency record %q: %w", record.Key, err)
+	}
+	if recordLedger != ownerLedger {
+		return fmt.Errorf("%w: idempotency record ledger %q does not own entry ledger %q", storage.ErrScopeViolation, recordLedger, ownerLedger)
+	}
 	res, err := tx.Exec(ctx, `UPDATE posting_idempotency
 		SET status=$1, entry_id=$2, response=$3, updated_at=$4
-		WHERE company_id=$5 AND idempotency_key=$6
-		  AND ($7='' OR scope=$7)
-		  AND ($8='' OR payload_hash=$8)`,
+		WHERE company_id=$5 AND ledger_id=$6 AND idempotency_key=$7
+		  AND ($8='' OR scope=$8)
+		  AND ($9='' OR payload_hash=$9)`,
 		storage.IdempotencyCompleted, uuid.UUID(entryID), response, now,
-		uuid.UUID(record.CompanyID), record.Key, record.Scope, record.PayloadHash)
+		uuid.UUID(record.CompanyID), currentLedgerID(ctx), record.Key, record.Scope, record.PayloadHash)
 	if err != nil {
 		return err
 	}
@@ -236,8 +250,8 @@ func failIdempotencyTx(ctx context.Context, tx pgx.Tx, companyID types.CompanyID
 	now := time.Now().UTC()
 	res, err := tx.Exec(ctx, `UPDATE posting_idempotency
 		SET status=$1, updated_at=$2
-		WHERE company_id=$3 AND idempotency_key=$4 AND ($5='' OR payload_hash=$5)`,
-		status, now, uuid.UUID(companyID), key, payloadHash)
+		WHERE company_id=$3 AND ledger_id=$4 AND idempotency_key=$5 AND ($6='' OR payload_hash=$6)`,
+		status, now, uuid.UUID(companyID), currentLedgerID(ctx), key, payloadHash)
 	if err != nil {
 		return err
 	}

@@ -334,8 +334,8 @@ func TestCoverageP2PostgresPostingAndBalances(t *testing.T) {
 
 	// Balance readers cover currency defaults, as-of boundaries and transaction currency.
 	balance, err := driver.GetAccountBalance(ctx, f.companyID, f.debitID, time.Time{}, "")
-	if err != nil || !balance.Equal(decimal.NewFromInt(200)) {
-		t.Fatalf("functional balance = %s, %v", balance, err)
+	if err != nil || !balance.Equal(decimal.NewFromInt(300)) {
+		t.Fatalf("functional balance including reversed accounting facts = %s, %v", balance, err)
 	}
 	asOfBefore := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	balance, err = driver.GetAccountBalance(ctx, f.companyID, f.debitID, asOfBefore, "USD")
@@ -629,21 +629,22 @@ func TestCoverageP2PostgresClosingAndEvents(t *testing.T) {
 		t.Fatalf("complete default-source ingestion = %v", err)
 	}
 
-	if _, found, err := driver.GetPublicEventAccountMapping(ctx, companyUUID, "payment", "statutory"); err != nil || found {
+	statutoryCtx := storage.WithLedgerContext(ctx, "statutory")
+	if _, found, err := driver.GetPublicEventAccountMapping(statutoryCtx, companyUUID, "payment", "statutory"); err != nil || found {
 		t.Fatalf("missing mapping = %v, %v", found, err)
 	}
 	mapping := publicevents.AccountMapping{
 		CompanyID: companyUUID, EventType: "payment", LedgerID: "statutory",
 		DebitAccountCode: "1000", CreditAccountCode: "4000", JournalCode: "GEN",
 	}
-	if err := driver.SavePublicEventAccountMapping(ctx, mapping); err != nil {
+	if err := driver.SavePublicEventAccountMapping(statutoryCtx, mapping); err != nil {
 		t.Fatalf("save mapping: %v", err)
 	}
 	mapping.DebitAccountCode = "2000"
-	if err := driver.SavePublicEventAccountMapping(ctx, mapping); err != nil {
+	if err := driver.SavePublicEventAccountMapping(statutoryCtx, mapping); err != nil {
 		t.Fatalf("update mapping: %v", err)
 	}
-	gotMapping, found, err := driver.GetPublicEventAccountMapping(ctx, companyUUID, "payment", "statutory")
+	gotMapping, found, err := driver.GetPublicEventAccountMapping(statutoryCtx, companyUUID, "payment", "statutory")
 	if err != nil || !found || gotMapping.DebitAccountCode != "2000" {
 		t.Fatalf("GetPublicEventAccountMapping = %+v, %v, %v", gotMapping, found, err)
 	}

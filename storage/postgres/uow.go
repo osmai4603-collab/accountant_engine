@@ -59,8 +59,8 @@ func (u *postgresUnitOfWork) CancelDraft(ctx context.Context, entry journal.Jour
 		return err
 	}
 	var currentStatus string
-	err = u.tx.QueryRow(ctx, `SELECT status FROM account_moves WHERE company_id=$1 AND id=$2 FOR UPDATE`,
-		uuid.UUID(entry.CompanyID), uuid.UUID(entry.ID)).Scan(&currentStatus)
+	err = u.tx.QueryRow(ctx, `SELECT status FROM account_moves WHERE company_id=$1 AND ledger_id=$2 AND id=$3 FOR UPDATE`,
+		uuid.UUID(entry.CompanyID), currentLedgerID(ctx), uuid.UUID(entry.ID)).Scan(&currentStatus)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrEntryNotFound
 	}
@@ -70,8 +70,8 @@ func (u *postgresUnitOfWork) CancelDraft(ctx context.Context, entry journal.Jour
 	if currentStatus != "draft" {
 		return fmt.Errorf("%w: postgres: cannot cancel non-draft journal entry %s with status %s", types.ErrCannotModifyPostedMove, entry.ID, currentStatus)
 	}
-	result, err := u.tx.Exec(ctx, `UPDATE account_moves SET status='cancelled', entry=$3 WHERE company_id=$1 AND id=$2 AND status='draft'`,
-		uuid.UUID(entry.CompanyID), uuid.UUID(entry.ID), data)
+	result, err := u.tx.Exec(ctx, `UPDATE account_moves SET status='cancelled', entry=$4 WHERE company_id=$1 AND ledger_id=$2 AND id=$3 AND status='draft'`,
+		uuid.UUID(entry.CompanyID), currentLedgerID(ctx), uuid.UUID(entry.ID), data)
 	if err != nil {
 		return translateTransactionError(err)
 	}
@@ -83,8 +83,8 @@ func (u *postgresUnitOfWork) CancelDraft(ctx context.Context, entry journal.Jour
 
 func (u *postgresUnitOfWork) GetEntry(ctx context.Context, companyID types.CompanyID, entryID types.JournalEntryID) (journal.JournalEntry, error) {
 	var data []byte
-	err := u.tx.QueryRow(ctx, `SELECT entry FROM account_moves WHERE company_id=$1 AND id=$2`,
-		uuid.UUID(companyID), uuid.UUID(entryID)).Scan(&data)
+	err := u.tx.QueryRow(ctx, `SELECT entry FROM account_moves WHERE company_id=$1 AND ledger_id=$2 AND id=$3`,
+		uuid.UUID(companyID), currentLedgerID(ctx), uuid.UUID(entryID)).Scan(&data)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return journal.JournalEntry{}, ErrEntryNotFound
 	}
@@ -100,9 +100,11 @@ func (u *postgresUnitOfWork) GetEntry(ctx context.Context, companyID types.Compa
 
 func (u *postgresUnitOfWork) NextSequence(ctx context.Context, companyID types.CompanyID, journalID types.JournalID) (int64, error) {
 	var sequence int64
-	err := u.tx.QueryRow(ctx, `UPDATE journals SET current_sequence=current_sequence+1
-		WHERE company_id=$1 AND id=$2 RETURNING current_sequence`,
-		uuid.UUID(companyID), uuid.UUID(journalID)).Scan(&sequence)
+	err := u.tx.QueryRow(ctx, `INSERT INTO ledger_journal_sequences(company_id,ledger_id,journal_id,current_sequence)
+		SELECT $1,$2,$3,1 WHERE EXISTS (SELECT 1 FROM journals WHERE company_id=$1 AND id=$3)
+		ON CONFLICT(company_id,ledger_id,journal_id)
+		DO UPDATE SET current_sequence=ledger_journal_sequences.current_sequence+1
+		RETURNING current_sequence`, uuid.UUID(companyID), currentLedgerID(ctx), uuid.UUID(journalID)).Scan(&sequence)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, fmt.Errorf("postgres: journal %s not found for sequence", journalID)
 	}
@@ -132,6 +134,44 @@ func (u *postgresUnitOfWork) acquireOrderedAdvisoryLock(ctx context.Context, tar
 	return func() {}, nil
 }
 
+// acquireOrderedAdvisoryLocks batches transaction-scoped lock requests while
+// preserving the canonical order. PostgreSQL executes queued batch statements
+// in order, so this removes one client/server round trip per additional lock
+// without changing the lock set or transaction boundary.
+func (u *postgresUnitOfWork) acquireOrderedAdvisoryLocks(ctx context.Context, targets []storage.LockTarget) error {
+	if u == nil || u.tx == nil {
+		return errors.New("postgres: ordered locks require a transaction")
+	}
+	scope, ok := ctx.Value(transactionContextKey{}).(transactionScope)
+	if !ok {
+		return errors.New("postgres: ordered locks require a transaction scope")
+	}
+	if len(targets) == 0 {
+		return nil
+	}
+
+	const phase8Salt int64 = 0x5048415345
+	batch := &pgx.Batch{}
+	for _, target := range targets {
+		if err := target.Validate(); err != nil {
+			return err
+		}
+		if scope.companyID != uuid.UUID(target.CompanyID) {
+			return fmt.Errorf("%w: lock company %s does not match transaction company %s", storage.ErrScopeViolation, target.CompanyID, scope.companyID)
+		}
+		batch.Queue(`SELECT pg_advisory_xact_lock(hashtextextended($1, $2))`, target.Canonical(), phase8Salt)
+	}
+
+	results := u.tx.SendBatch(ctx, batch)
+	for range targets {
+		if _, err := results.Exec(); err != nil {
+			_ = results.Close()
+			return err
+		}
+	}
+	return results.Close()
+}
+
 // CommitPosting acquires the canonical company-scoped lock set inside the
 // transaction before any sequence, idempotency, entry or audit write. The
 // kernel only supplies the order; this adapter performs the actual locking.
@@ -140,7 +180,21 @@ func (u *postgresUnitOfWork) CommitPosting(ctx context.Context, commit storage.P
 		return journal.JournalEntry{}, err
 	}
 	var result journal.JournalEntry
-	err := storage.WithOrderedLocks(ctx, storage.PostingLockTargets(commit), u.acquireOrderedAdvisoryLock, func() error {
+	targets := storage.PostingLockTargets(commit)
+	acquired := make([]storage.LockTarget, 0, len(targets))
+	acquire := u.acquireOrderedAdvisoryLock
+	if len(targets) > 1 {
+		acquire = func(lockCtx context.Context, target storage.LockTarget) (func(), error) {
+			acquired = append(acquired, target)
+			if len(acquired) == len(targets) {
+				if err := u.acquireOrderedAdvisoryLocks(lockCtx, acquired); err != nil {
+					return nil, err
+				}
+			}
+			return func() {}, nil
+		}
+	}
+	err := storage.WithOrderedLocks(ctx, targets, acquire, func() error {
 		var err error
 		result, err = u.commitPostingLocked(ctx, commit)
 		return err
@@ -260,8 +314,8 @@ func (u *postgresUnitOfWork) commitReversal(
 	commit storage.PostingCommit,
 ) (journal.JournalEntry, error) {
 	var originalData []byte
-	if err := u.tx.QueryRow(ctx, `SELECT entry FROM account_moves WHERE company_id=$1 AND id=$2 FOR UPDATE`,
-		uuid.UUID(reversal.CompanyID), uuid.UUID(originalID)).Scan(&originalData); err != nil {
+	if err := u.tx.QueryRow(ctx, `SELECT entry FROM account_moves WHERE company_id=$1 AND ledger_id=$2 AND id=$3 FOR UPDATE`,
+		uuid.UUID(reversal.CompanyID), currentLedgerID(ctx), uuid.UUID(originalID)).Scan(&originalData); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return journal.JournalEntry{}, ErrEntryNotFound
 		}
@@ -325,10 +379,10 @@ func (u *postgresUnitOfWork) GetAccountBalance(ctx context.Context, companyID ty
 	err := u.tx.QueryRow(ctx, `SELECT COALESCE(SUM(l.debit - l.credit), 0)
 		FROM account_move_lines l
 		JOIN account_moves m ON m.company_id = l.company_id AND m.id = l.move_id
-		WHERE l.company_id = $1 AND l.account_id = $2 AND m.status = 'posted'
+		WHERE l.company_id = $1 AND l.ledger_id = $5 AND m.ledger_id=$5 AND l.account_id = $2 AND m.status IN ('posted','reversed')
 		  AND ($4::timestamptz IS NULL OR COALESCE(m.posting_date::timestamptz, m.entry_date) <= $4)
 		  AND l.currency_id = $3`,
-		uuid.UUID(companyID), uuid.UUID(accountID), currency, asOfArg).Scan(&balance)
+		uuid.UUID(companyID), uuid.UUID(accountID), currency, asOfArg, currentLedgerID(ctx)).Scan(&balance)
 	return balance, translateTransactionError(err)
 }
 
@@ -341,9 +395,9 @@ func (u *postgresUnitOfWork) GetTransactionBalances(ctx context.Context, filter 
 		asOfArg = filter.AsOf.UTC()
 	}
 	rows, err := u.tx.Query(ctx, `SELECT entry FROM account_moves
-		WHERE company_id = $1 AND status IN ('posted', 'reversed')
+		WHERE company_id = $1 AND ledger_id=$3 AND status IN ('posted', 'reversed')
 		  AND ($2::timestamptz IS NULL OR COALESCE(posting_date::timestamptz, entry_date) <= $2)`,
-		uuid.UUID(filter.CompanyID), asOfArg)
+		uuid.UUID(filter.CompanyID), asOfArg, currentLedgerID(ctx))
 	if err != nil {
 		return nil, translateTransactionError(err)
 	}

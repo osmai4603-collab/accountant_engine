@@ -1,0 +1,296 @@
+File: benchmark.test
+Build ID: 681eebce040c678090f518a152d8cf1e15bbd5bb
+Type: cpu
+Time: 2026-11-29 23:04:32 +03
+Duration: 3.99s, Total samples = 710ms (17.81%)
+Showing nodes accounting for 710ms, 100% of 710ms total
+      flat  flat%   sum%        cum   cum%
+     210ms 29.58% 29.58%      210ms 29.58%  internal/runtime/syscall/linux.Syscall6
+      40ms  5.63% 35.21%       40ms  5.63%  runtime.futex
+      20ms  2.82% 38.03%      140ms 19.72%  internal/runtime/syscall/linux.EpollWait
+      20ms  2.82% 40.85%       50ms  7.04%  runtime.mallocgc
+      20ms  2.82% 43.66%       20ms  2.82%  runtime.step
+      20ms  2.82% 46.48%       20ms  2.82%  runtime.traceEnabled (inline)
+      10ms  1.41% 47.89%       10ms  1.41%  bytes.(*Buffer).Grow (inline)
+      10ms  1.41% 49.30%       10ms  1.41%  crypto/internal/fips140/sha256.blockAVX2
+      10ms  1.41% 50.70%       10ms  1.41%  fmt.(*pp).free
+      10ms  1.41% 52.11%      160ms 22.54%  github.com/jackc/pgx/v5.(*Conn).exec
+      10ms  1.41% 53.52%       10ms  1.41%  github.com/jackc/pgx/v5.(*baseRows).Close
+      10ms  1.41% 54.93%       70ms  9.86%  github.com/jackc/pgx/v5/pgtype.(*Map).Encode
+      10ms  1.41% 56.34%       20ms  2.82%  github.com/jackc/pgx/v5/pgtype.(*Map).TypeForOID (inline)
+      10ms  1.41% 57.75%       40ms  5.63%  github.com/jackc/pgx/v5/pgtype.(*Map).planEncode
+      10ms  1.41% 59.15%       10ms  1.41%  github.com/jackc/pgx/v5/pgtype.TryWrapStringerEncodePlan
+      10ms  1.41% 60.56%       10ms  1.41%  github.com/jackc/pgx/v5/pgxpool.(*Pool).isExpired
+      10ms  1.41% 61.97%       10ms  1.41%  github.com/osmai4603-collab/accounting_engine/internal/kernel/policy.(*PolicyEngine).PostingPolicyFor
+      10ms  1.41% 63.38%       10ms  1.41%  internal/poll.(*fdMutex).rwunlock
+      10ms  1.41% 64.79%       10ms  1.41%  internal/runtime/atomic.(*Bool).Load (inline)
+      10ms  1.41% 66.20%       10ms  1.41%  internal/runtime/maps.(*Map).getWithKeySmall
+      10ms  1.41% 67.61%       10ms  1.41%  internal/runtime/maps.(*groupReference).key (inline)
+      10ms  1.41% 69.01%       10ms  1.41%  memeqbody
+      10ms  1.41% 70.42%       10ms  1.41%  net.newFD (inline)
+      10ms  1.41% 71.83%       10ms  1.41%  reflect.TypeOf (inline)
+      10ms  1.41% 73.24%       10ms  1.41%  runtime.(*mcache).prepareForSweep
+      10ms  1.41% 74.65%       20ms  2.82%  runtime.(*mcache).releaseAll
+      10ms  1.41% 76.06%       10ms  1.41%  runtime.(*mheap).allocSpan
+      10ms  1.41% 77.46%       10ms  1.41%  runtime.(*spanSet).push
+      10ms  1.41% 78.87%       10ms  1.41%  runtime.(*timers).siftDown
+      10ms  1.41% 80.28%       20ms  2.82%  runtime.(*traceMap).put
+      10ms  1.41% 81.69%       10ms  1.41%  runtime.(*traceSchedResourceState).statusWasTraced (inline)
+      10ms  1.41% 83.10%       10ms  1.41%  runtime.checkRunqsNoP
+      10ms  1.41% 84.51%       20ms  2.82%  runtime.exitsyscall.func2
+      10ms  1.41% 85.92%       10ms  1.41%  runtime.fpTracebackPCs (inline)
+      10ms  1.41% 87.32%       10ms  1.41%  runtime.funcInfo.entry (inline)
+      10ms  1.41% 88.73%       10ms  1.41%  runtime.mapaccess2_fast32
+      10ms  1.41% 90.14%       10ms  1.41%  runtime.memclrNoHeapPointers
+      10ms  1.41% 91.55%       10ms  1.41%  runtime.memequal64
+      10ms  1.41% 92.96%       20ms  2.82%  runtime.pcdatavalue1
+      10ms  1.41% 94.37%       10ms  1.41%  runtime.scanObject
+      10ms  1.41% 95.77%       30ms  4.23%  runtime.traceAcquire (inline)
+      10ms  1.41% 97.18%       10ms  1.41%  runtime.traceLocker.GoUnpark
+      10ms  1.41% 98.59%       10ms  1.41%  sync.(*Pool).Get
+      10ms  1.41%   100%       90ms 12.68%  syscall.read
+         0     0%   100%       10ms  1.41%  crypto/internal/fips140/sha256.(*Digest).Write
+         0     0%   100%       10ms  1.41%  crypto/internal/fips140/sha256.block
+         0     0%   100%       10ms  1.41%  crypto/sha256.Sum256
+         0     0%   100%       20ms  2.82%  encoding/json.(*encodeState).marshal
+         0     0%   100%       20ms  2.82%  encoding/json.(*encodeState).reflectValue
+         0     0%   100%       20ms  2.82%  encoding/json.Marshal
+         0     0%   100%       20ms  2.82%  encoding/json.addrMarshalerEncoder
+         0     0%   100%       20ms  2.82%  encoding/json.arrayEncoder.encode
+         0     0%   100%       20ms  2.82%  encoding/json.condAddrEncoder.encode
+         0     0%   100%       10ms  1.41%  encoding/json.newEncodeState
+         0     0%   100%       20ms  2.82%  encoding/json.sliceEncoder.encode
+         0     0%   100%       20ms  2.82%  encoding/json.structEncoder.encode
+         0     0%   100%       10ms  1.41%  fmt.Sprintf
+         0     0%   100%       10ms  1.41%  github.com/google/uuid.UUID.String (inline)
+         0     0%   100%       10ms  1.41%  github.com/jackc/pgx/v5.(*Conn).BeginTx
+         0     0%   100%      160ms 22.54%  github.com/jackc/pgx/v5.(*Conn).Exec
+         0     0%   100%      100ms 14.08%  github.com/jackc/pgx/v5.(*Conn).Query
+         0     0%   100%       10ms  1.41%  github.com/jackc/pgx/v5.(*Conn).SendBatch
+         0     0%   100%       60ms  8.45%  github.com/jackc/pgx/v5.(*Conn).execPrepared
+         0     0%   100%       90ms 12.68%  github.com/jackc/pgx/v5.(*Conn).execSimpleProtocol
+         0     0%   100%       10ms  1.41%  github.com/jackc/pgx/v5.(*Conn).sendBatch
+         0     0%   100%       10ms  1.41%  github.com/jackc/pgx/v5.(*Conn).sendBatchExtendedWithDescription
+         0     0%   100%       10ms  1.41%  github.com/jackc/pgx/v5.(*Conn).sendBatchQueryExecModeCacheStatement
+         0     0%   100%       70ms  9.86%  github.com/jackc/pgx/v5.(*ExtendedQueryBuilder).Build
+         0     0%   100%       70ms  9.86%  github.com/jackc/pgx/v5.(*ExtendedQueryBuilder).appendParam
+         0     0%   100%       70ms  9.86%  github.com/jackc/pgx/v5.(*ExtendedQueryBuilder).encodeExtendedParamValue
+         0     0%   100%       20ms  2.82%  github.com/jackc/pgx/v5.(*baseRows).Scan
+         0     0%   100%       30ms  4.23%  github.com/jackc/pgx/v5.(*connRow).Scan
+         0     0%   100%       70ms  9.86%  github.com/jackc/pgx/v5.(*dbTx).Commit
+         0     0%   100%       80ms 11.27%  github.com/jackc/pgx/v5.(*dbTx).Exec
+         0     0%   100%      100ms 14.08%  github.com/jackc/pgx/v5.(*dbTx).Query
+         0     0%   100%       70ms  9.86%  github.com/jackc/pgx/v5.(*dbTx).QueryRow
+         0     0%   100%       10ms  1.41%  github.com/jackc/pgx/v5.(*dbTx).SendBatch
+         0     0%   100%       20ms  2.82%  github.com/jackc/pgx/v5.ConnectConfig
+         0     0%   100%       20ms  2.82%  github.com/jackc/pgx/v5.connect
+         0     0%   100%       50ms  7.04%  github.com/jackc/pgx/v5/pgconn.(*MultiResultReader).NextResult
+         0     0%   100%       40ms  5.63%  github.com/jackc/pgx/v5/pgconn.(*PgConn).Exec
+         0     0%   100%       90ms 12.68%  github.com/jackc/pgx/v5/pgconn.(*PgConn).ExecStatement
+         0     0%   100%       10ms  1.41%  github.com/jackc/pgx/v5/pgconn.(*PgConn).enterPotentialWriteReadDeadlock (inline)
+         0     0%   100%       90ms 12.68%  github.com/jackc/pgx/v5/pgconn.(*PgConn).execExtendedSuffix
+         0     0%   100%       70ms  9.86%  github.com/jackc/pgx/v5/pgconn.(*PgConn).flushWithPotentialWriteReadDeadlock
+         0     0%   100%      110ms 15.49%  github.com/jackc/pgx/v5/pgconn.(*PgConn).peekMessage
+         0     0%   100%       60ms  8.45%  github.com/jackc/pgx/v5/pgconn.(*PgConn).receiveMessage
+         0     0%   100%       10ms  1.41%  github.com/jackc/pgx/v5/pgconn.(*ResultReader).Read
+         0     0%   100%       60ms  8.45%  github.com/jackc/pgx/v5/pgconn.(*ResultReader).readUntilRowDescription
+         0     0%   100%       60ms  8.45%  github.com/jackc/pgx/v5/pgconn.(*ResultReader).receiveMessage
+         0     0%   100%       10ms  1.41%  github.com/jackc/pgx/v5/pgconn.ConnectConfig
+         0     0%   100%       10ms  1.41%  github.com/jackc/pgx/v5/pgconn.connectOne
+         0     0%   100%       10ms  1.41%  github.com/jackc/pgx/v5/pgconn.connectPreferred
+         0     0%   100%      110ms 15.49%  github.com/jackc/pgx/v5/pgconn/internal/bgreader.(*BGReader).Read
+         0     0%   100%       60ms  8.45%  github.com/jackc/pgx/v5/pgproto3.(*Frontend).Flush
+         0     0%   100%      110ms 15.49%  github.com/jackc/pgx/v5/pgproto3.(*Frontend).Receive
+         0     0%   100%      110ms 15.49%  github.com/jackc/pgx/v5/pgproto3.(*chunkReader).Next
+         0     0%   100%       60ms  8.45%  github.com/jackc/pgx/v5/pgtype.(*Map).PlanEncode (inline)
+         0     0%   100%       10ms  1.41%  github.com/jackc/pgx/v5/pgtype.(*Map).PlanScan (inline)
+         0     0%   100%       10ms  1.41%  github.com/jackc/pgx/v5/pgtype.(*Map).RegisterDefaultPgType (inline)
+         0     0%   100%       60ms  8.45%  github.com/jackc/pgx/v5/pgtype.(*Map).planEncodeDepth
+         0     0%   100%       10ms  1.41%  github.com/jackc/pgx/v5/pgtype.(*Map).planScan
+         0     0%   100%       40ms  5.63%  github.com/jackc/pgx/v5/pgtype.(*encodePlanDriverValuer).Encode
+         0     0%   100%       10ms  1.41%  github.com/jackc/pgx/v5/pgtype.NewMap
+         0     0%   100%       10ms  1.41%  github.com/jackc/pgx/v5/pgtype.TryWrapBuiltinTypeEncodePlan
+         0     0%   100%       10ms  1.41%  github.com/jackc/pgx/v5/pgtype.initDefaultMap
+         0     0%   100%       10ms  1.41%  github.com/jackc/pgx/v5/pgtype.registerDefaultPgTypeVariants[go.shape.struct { P github.com/jackc/pgx/v5/pgtype.Vec2; Valid bool }]
+         0     0%   100%       10ms  1.41%  github.com/jackc/pgx/v5/pgtype.scanPlanAnyTextToBytes.Scan
+         0     0%   100%       10ms  1.41%  github.com/jackc/pgx/v5/pgxpool.(*Conn).BeginTx
+         0     0%   100%       10ms  1.41%  github.com/jackc/pgx/v5/pgxpool.(*Pool).Acquire
+         0     0%   100%       20ms  2.82%  github.com/jackc/pgx/v5/pgxpool.(*Pool).BeginTx
+         0     0%   100%       10ms  1.41%  github.com/jackc/pgx/v5/pgxpool.(*Pool).createIdleResources.func1
+         0     0%   100%       70ms  9.86%  github.com/jackc/pgx/v5/pgxpool.(*Tx).Commit
+         0     0%   100%       70ms  9.86%  github.com/jackc/pgx/v5/pgxpool.(*Tx).Exec
+         0     0%   100%       30ms  4.23%  github.com/jackc/pgx/v5/pgxpool.(*Tx).Query
+         0     0%   100%       70ms  9.86%  github.com/jackc/pgx/v5/pgxpool.(*Tx).QueryRow
+         0     0%   100%       10ms  1.41%  github.com/jackc/pgx/v5/pgxpool.(*Tx).SendBatch
+         0     0%   100%       20ms  2.82%  github.com/jackc/pgx/v5/pgxpool.NewWithConfig.func3
+         0     0%   100%       10ms  1.41%  github.com/jackc/puddle/v2.(*Pool[go.shape.*uint8]).CreateResource
+         0     0%   100%       10ms  1.41%  github.com/jackc/puddle/v2.(*Pool[go.shape.*uint8]).initResourceValue.func1
+         0     0%   100%       80ms 11.27%  github.com/osmai4603-collab/accounting_engine/internal/kernel/masterdata.ResolvePostableAccountAsOf
+         0     0%   100%       20ms  2.82%  github.com/osmai4603-collab/accounting_engine/internal/kernel/masterdata.ValidateCompanyScope
+         0     0%   100%       50ms  7.04%  github.com/osmai4603-collab/accounting_engine/internal/kernel/masterdata.ValidatePeriodForPostingWithSoftClose
+         0     0%   100%      260ms 36.62%  github.com/osmai4603-collab/accounting_engine/internal/kernel/posting.(*PostingPipeline).PostEntry
+         0     0%   100%       10ms  1.41%  github.com/osmai4603-collab/accounting_engine/internal/kernel/posting.FingerprintRequest
+         0     0%   100%       10ms  1.41%  github.com/osmai4603-collab/accounting_engine/internal/kernel/posting.field
+         0     0%   100%       10ms  1.41%  github.com/osmai4603-collab/accounting_engine/internal/kernel/types.CompanyID.String
+         0     0%   100%       10ms  1.41%  github.com/osmai4603-collab/accounting_engine/internal/kernel/types.Money.MarshalJSON
+         0     0%   100%       30ms  4.23%  github.com/osmai4603-collab/accounting_engine/pkg/sdk.(*applicationService).CreateDraftWithID
+         0     0%   100%      330ms 46.48%  github.com/osmai4603-collab/accounting_engine/pkg/sdk.(*applicationService).Post
+         0     0%   100%       30ms  4.23%  github.com/osmai4603-collab/accounting_engine/pkg/sdk.(*applicationService).createDraftWithID
+         0     0%   100%       40ms  5.63%  github.com/osmai4603-collab/accounting_engine/pkg/sdk.(*applicationService).ensurePolicies
+         0     0%   100%       70ms  9.86%  github.com/osmai4603-collab/accounting_engine/pkg/sdk.(*applicationService).executePosting
+         0     0%   100%       40ms  5.63%  github.com/osmai4603-collab/accounting_engine/pkg/sdk.(*applicationService).loadVersionedPolicies
+         0     0%   100%       40ms  5.63%  github.com/osmai4603-collab/accounting_engine/pkg/sdk.(*applicationService).loadVersionedPoliciesLocked
+         0     0%   100%      360ms 50.70%  github.com/osmai4603-collab/accounting_engine/pkg/sdk.(*defaultLedgerService).PostEntry
+         0     0%   100%       70ms  9.86%  github.com/osmai4603-collab/accounting_engine/pkg/sdk.capabilityMasterDataReader.GetAccountAsOf
+         0     0%   100%       20ms  2.82%  github.com/osmai4603-collab/accounting_engine/pkg/sdk.masterDataReaderAdapter.GetCompany
+         0     0%   100%       40ms  5.63%  github.com/osmai4603-collab/accounting_engine/pkg/sdk.masterDataReaderAdapter.GetFiscalYear
+         0     0%   100%       20ms  2.82%  github.com/osmai4603-collab/accounting_engine/pkg/sdk.masterDataReaderAdapter.GetJournalByID
+         0     0%   100%       10ms  1.41%  github.com/osmai4603-collab/accounting_engine/pkg/sdk.masterDataReaderAdapter.GetPeriodForDate
+         0     0%   100%       10ms  1.41%  github.com/osmai4603-collab/accounting_engine/pkg/sdk.masterDataReaderAdapter.HasAccountChildren
+         0     0%   100%       10ms  1.41%  github.com/osmai4603-collab/accounting_engine/pkg/spi/storage.LockTarget.Canonical
+         0     0%   100%       60ms  8.45%  github.com/osmai4603-collab/accounting_engine/pkg/spi/storage.WithOrderedLocks
+         0     0%   100%       60ms  8.45%  github.com/osmai4603-collab/accounting_engine/storage/postgres.(*Driver).CommitPosting
+         0     0%   100%       60ms  8.45%  github.com/osmai4603-collab/accounting_engine/storage/postgres.(*Driver).CommitPosting.func1
+         0     0%   100%       60ms  8.45%  github.com/osmai4603-collab/accounting_engine/storage/postgres.(*Driver).ExecuteWithOptions
+         0     0%   100%       50ms  7.04%  github.com/osmai4603-collab/accounting_engine/storage/postgres.(*Driver).GetAccount
+         0     0%   100%       30ms  4.23%  github.com/osmai4603-collab/accounting_engine/storage/postgres.(*Driver).GetAccount.func1
+         0     0%   100%       70ms  9.86%  github.com/osmai4603-collab/accounting_engine/storage/postgres.(*Driver).GetAccountAsOf
+         0     0%   100%       60ms  8.45%  github.com/osmai4603-collab/accounting_engine/storage/postgres.(*Driver).GetAccountAsOf.func1
+         0     0%   100%       20ms  2.82%  github.com/osmai4603-collab/accounting_engine/storage/postgres.(*Driver).GetCompany
+         0     0%   100%       10ms  1.41%  github.com/osmai4603-collab/accounting_engine/storage/postgres.(*Driver).GetCompany.func1
+         0     0%   100%       30ms  4.23%  github.com/osmai4603-collab/accounting_engine/storage/postgres.(*Driver).GetEntry
+         0     0%   100%       10ms  1.41%  github.com/osmai4603-collab/accounting_engine/storage/postgres.(*Driver).GetEntry.func1
+         0     0%   100%       40ms  5.63%  github.com/osmai4603-collab/accounting_engine/storage/postgres.(*Driver).GetFiscalYear
+         0     0%   100%       20ms  2.82%  github.com/osmai4603-collab/accounting_engine/storage/postgres.(*Driver).GetFiscalYear.func1
+         0     0%   100%       20ms  2.82%  github.com/osmai4603-collab/accounting_engine/storage/postgres.(*Driver).GetJournalByID
+         0     0%   100%       10ms  1.41%  github.com/osmai4603-collab/accounting_engine/storage/postgres.(*Driver).GetPeriodForDate
+         0     0%   100%       10ms  1.41%  github.com/osmai4603-collab/accounting_engine/storage/postgres.(*Driver).GetPeriodForDate.func1
+         0     0%   100%       10ms  1.41%  github.com/osmai4603-collab/accounting_engine/storage/postgres.(*Driver).HasAccountChildren
+         0     0%   100%       10ms  1.41%  github.com/osmai4603-collab/accounting_engine/storage/postgres.(*Driver).HasAccountChildren.func1
+         0     0%   100%       40ms  5.63%  github.com/osmai4603-collab/accounting_engine/storage/postgres.(*Driver).ListVersions
+         0     0%   100%       30ms  4.23%  github.com/osmai4603-collab/accounting_engine/storage/postgres.(*Driver).ListVersions.func1
+         0     0%   100%       10ms  1.41%  github.com/osmai4603-collab/accounting_engine/storage/postgres.(*Driver).NextSequence
+         0     0%   100%       30ms  4.23%  github.com/osmai4603-collab/accounting_engine/storage/postgres.(*Driver).SaveDraft
+         0     0%   100%       20ms  2.82%  github.com/osmai4603-collab/accounting_engine/storage/postgres.(*Driver).SaveDraft.func1
+         0     0%   100%      280ms 39.44%  github.com/osmai4603-collab/accounting_engine/storage/postgres.(*Driver).WithCompanyTx
+         0     0%   100%       60ms  8.45%  github.com/osmai4603-collab/accounting_engine/storage/postgres.(*Driver).beginCompanyTx
+         0     0%   100%       60ms  8.45%  github.com/osmai4603-collab/accounting_engine/storage/postgres.(*Driver).beginCompanyTxUnscoped
+         0     0%   100%       10ms  1.41%  github.com/osmai4603-collab/accounting_engine/storage/postgres.(*postgresUnitOfWork).AppendAudit (inline)
+         0     0%   100%       60ms  8.45%  github.com/osmai4603-collab/accounting_engine/storage/postgres.(*postgresUnitOfWork).CommitPosting
+         0     0%   100%       40ms  5.63%  github.com/osmai4603-collab/accounting_engine/storage/postgres.(*postgresUnitOfWork).CommitPosting.func1
+         0     0%   100%       10ms  1.41%  github.com/osmai4603-collab/accounting_engine/storage/postgres.(*postgresUnitOfWork).GetEntry
+         0     0%   100%       20ms  2.82%  github.com/osmai4603-collab/accounting_engine/storage/postgres.(*postgresUnitOfWork).SaveDraft
+         0     0%   100%       20ms  2.82%  github.com/osmai4603-collab/accounting_engine/storage/postgres.(*postgresUnitOfWork).acquireOrderedAdvisoryLock
+         0     0%   100%       40ms  5.63%  github.com/osmai4603-collab/accounting_engine/storage/postgres.(*postgresUnitOfWork).commitPostingLocked
+         0     0%   100%       20ms  2.82%  github.com/osmai4603-collab/accounting_engine/storage/postgres.EnsureSchema (inline)
+         0     0%   100%       20ms  2.82%  github.com/osmai4603-collab/accounting_engine/storage/postgres.MigrateUp
+         0     0%   100%       10ms  1.41%  github.com/osmai4603-collab/accounting_engine/storage/postgres.appendAuditLogTx
+         0     0%   100%       20ms  2.82%  github.com/osmai4603-collab/accounting_engine/storage/postgres.claimIdempotencyTx
+         0     0%   100%       20ms  2.82%  github.com/osmai4603-collab/accounting_engine/storage/postgres.claimScopedIdempotencyTx
+         0     0%   100%       20ms  2.82%  github.com/osmai4603-collab/accounting_engine/storage/postgres.marshalEntryForStorage
+         0     0%   100%       10ms  1.41%  github.com/osmai4603-collab/accounting_engine/storage/postgres.migrationChecksum
+         0     0%   100%       30ms  4.23%  github.com/osmai4603-collab/accounting_engine/storage/postgres.saveEntryTx
+         0     0%   100%      360ms 50.70%  github.com/osmai4603-collab/accounting_engine/test/benchmark.(*benchHarness).post
+         0     0%   100%      390ms 54.93%  github.com/osmai4603-collab/accounting_engine/test/benchmark.BenchmarkPostingPipeline
+         0     0%   100%       20ms  2.82%  github.com/osmai4603-collab/accounting_engine/test/benchmark.newPostgresBench
+         0     0%   100%      110ms 15.49%  internal/poll.(*FD).Read
+         0     0%   100%       60ms  8.45%  internal/poll.(*FD).Write
+         0     0%   100%       10ms  1.41%  internal/poll.(*FD).readUnlock
+         0     0%   100%      160ms 22.54%  internal/poll.ignoringEINTRIO (inline)
+         0     0%   100%      110ms 15.49%  io.ReadAtLeast
+         0     0%   100%       10ms  1.41%  net.(*Dialer).DialContext
+         0     0%   100%      110ms 15.49%  net.(*conn).Read
+         0     0%   100%       60ms  8.45%  net.(*conn).Write
+         0     0%   100%      110ms 15.49%  net.(*netFD).Read
+         0     0%   100%       60ms  8.45%  net.(*netFD).Write
+         0     0%   100%       10ms  1.41%  net.(*sysDialer).dialParallel
+         0     0%   100%       10ms  1.41%  net.(*sysDialer).dialSerial
+         0     0%   100%       10ms  1.41%  net.(*sysDialer).dialSingle
+         0     0%   100%       10ms  1.41%  net.(*sysDialer).dialUnix
+         0     0%   100%       10ms  1.41%  net.socket
+         0     0%   100%       10ms  1.41%  net.unixSocket
+         0     0%   100%       30ms  4.23%  runtime.(*Frames).Next
+         0     0%   100%       20ms  2.82%  runtime.(*inlineUnwinder).resolveInternal (inline)
+         0     0%   100%       20ms  2.82%  runtime.(*mcache).nextFree
+         0     0%   100%       20ms  2.82%  runtime.(*mcache).refill
+         0     0%   100%       20ms  2.82%  runtime.(*mcentral).cacheSpan
+         0     0%   100%       10ms  1.41%  runtime.(*mcentral).grow
+         0     0%   100%       10ms  1.41%  runtime.(*mcentral).uncacheSpan
+         0     0%   100%       10ms  1.41%  runtime.(*mheap).alloc
+         0     0%   100%       10ms  1.41%  runtime.(*mheap).alloc.func1
+         0     0%   100%       10ms  1.41%  runtime.(*timer).maybeAdd
+         0     0%   100%       10ms  1.41%  runtime.(*timer).modify
+         0     0%   100%       10ms  1.41%  runtime.(*timer).reset (inline)
+         0     0%   100%       10ms  1.41%  runtime.(*timer).updateHeap
+         0     0%   100%       10ms  1.41%  runtime.(*timers).check
+         0     0%   100%       10ms  1.41%  runtime.(*timers).deleteMin
+         0     0%   100%       10ms  1.41%  runtime.(*timers).run
+         0     0%   100%       40ms  5.63%  runtime.(*traceAdvancerState).start.func1
+         0     0%   100%       40ms  5.63%  runtime.(*traceStackTable).dump
+         0     0%   100%       20ms  2.82%  runtime.(*traceStackTable).put
+         0     0%   100%       20ms  2.82%  runtime.ReadMemStats
+         0     0%   100%       20ms  2.82%  runtime.ReadMemStats.func1
+         0     0%   100%       10ms  1.41%  runtime.acquirep
+         0     0%   100%       10ms  1.41%  runtime.acquirepNoTrace
+         0     0%   100%       10ms  1.41%  runtime.convTstring
+         0     0%   100%       40ms  5.63%  runtime.dumpStacksRec
+         0     0%   100%       30ms  4.23%  runtime.entersyscall
+         0     0%   100%       20ms  2.82%  runtime.exitsyscall
+         0     0%   100%      240ms 33.80%  runtime.findRunnable
+         0     0%   100%       20ms  2.82%  runtime.flushallmcaches
+         0     0%   100%       20ms  2.82%  runtime.flushmcache
+         0     0%   100%       10ms  1.41%  runtime.fpunwindExpand
+         0     0%   100%       20ms  2.82%  runtime.funcline1
+         0     0%   100%       30ms  4.23%  runtime.futexsleep
+         0     0%   100%       10ms  1.41%  runtime.futexwakeup
+         0     0%   100%       10ms  1.41%  runtime.gcBgMarkWorker
+         0     0%   100%       10ms  1.41%  runtime.gcBgMarkWorker.func2
+         0     0%   100%       10ms  1.41%  runtime.gcDrain
+         0     0%   100%       10ms  1.41%  runtime.gcDrainMarkWorkerIdle (inline)
+         0     0%   100%       10ms  1.41%  runtime.ifaceeq
+         0     0%   100%       30ms  4.23%  runtime.mPark (inline)
+         0     0%   100%       30ms  4.23%  runtime.makeTraceFrames
+         0     0%   100%       10ms  1.41%  runtime.makeslice
+         0     0%   100%       20ms  2.82%  runtime.mallocgcSmallNoscan
+         0     0%   100%       10ms  1.41%  runtime.mallocgcSmallScanNoHeader
+         0     0%   100%       10ms  1.41%  runtime.mapaccess1
+         0     0%   100%       10ms  1.41%  runtime.mapaccess1_fast32
+         0     0%   100%      240ms 33.80%  runtime.mcall
+         0     0%   100%      140ms 19.72%  runtime.netpoll
+         0     0%   100%       20ms  2.82%  runtime.newInlineUnwinder
+         0     0%   100%       20ms  2.82%  runtime.newobject
+         0     0%   100%       30ms  4.23%  runtime.notesleep
+         0     0%   100%       10ms  1.41%  runtime.notewakeup
+         0     0%   100%      240ms 33.80%  runtime.park_m
+         0     0%   100%       30ms  4.23%  runtime.pcvalue
+         0     0%   100%       20ms  2.82%  runtime.readmemstats_m
+         0     0%   100%       30ms  4.23%  runtime.reentersyscall
+         0     0%   100%       30ms  4.23%  runtime.reentersyscall.func3
+         0     0%   100%      240ms 33.80%  runtime.schedule
+         0     0%   100%       10ms  1.41%  runtime.slicebytetostring
+         0     0%   100%       10ms  1.41%  runtime.startm
+         0     0%   100%       10ms  1.41%  runtime.stealWork
+         0     0%   100%       40ms  5.63%  runtime.stopm
+         0     0%   100%       90ms 12.68%  runtime.systemstack
+         0     0%   100%       40ms  5.63%  runtime.traceAdvance
+         0     0%   100%       30ms  4.23%  runtime.traceLocker.GoSysCall
+         0     0%   100%       10ms  1.41%  runtime.traceLocker.GoSysExit
+         0     0%   100%       10ms  1.41%  runtime.traceLocker.eventWriter
+         0     0%   100%       30ms  4.23%  runtime.traceLocker.stack (inline)
+         0     0%   100%       30ms  4.23%  runtime.traceStack
+         0     0%   100%       10ms  1.41%  runtime.wakeNetPoller
+         0     0%   100%       10ms  1.41%  runtime.wakep
+         0     0%   100%       10ms  1.41%  sync.(*Once).Do (inline)
+         0     0%   100%       10ms  1.41%  sync.(*Once).doSlow
+         0     0%   100%       90ms 12.68%  syscall.RawSyscall6
+         0     0%   100%       90ms 12.68%  syscall.Read (inline)
+         0     0%   100%      140ms 19.72%  syscall.Syscall
+         0     0%   100%       60ms  8.45%  syscall.Write (inline)
+         0     0%   100%       60ms  8.45%  syscall.write
+         0     0%   100%       10ms  1.41%  testing.(*B).ResetTimer
+         0     0%   100%       10ms  1.41%  testing.(*B).StopTimer
+         0     0%   100%      380ms 53.52%  testing.(*B).launch
+         0     0%   100%       20ms  2.82%  testing.(*B).run1.func1
+         0     0%   100%      400ms 56.34%  testing.(*B).runN
+         0     0%   100%       10ms  1.41%  time.(*Timer).Reset
+         0     0%   100%       10ms  1.41%  time.resetTimer

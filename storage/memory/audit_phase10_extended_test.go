@@ -179,9 +179,10 @@ func TestMemoryPhase10AuditFailureRollsBackPostingEffect(t *testing.T) {
 			if _, err := driver.GetEntry(ctx, company, entry.ID); !errors.Is(err, ErrEntryNotFound) {
 				t.Fatalf("entry survived failed audit effect: %v", err)
 			}
-			if len(driver.auditRecords) != 0 || len(driver.governanceAuditLogs[company]) != 0 {
+			primaryAuditKey := ledgerStateKey{companyID: company, ledgerID: storage.DefaultLedgerID}
+			if len(driver.auditRecords) != 0 || len(driver.governanceAuditLogs[primaryAuditKey]) != 0 {
 				t.Fatalf("audit effects survived rollback: legacy=%d v2=%d",
-					len(driver.auditRecords), len(driver.governanceAuditLogs[company]))
+					len(driver.auditRecords), len(driver.governanceAuditLogs[primaryAuditKey]))
 			}
 			valid, err := publicgovernance.NewAuditChain(driver).VerifyAuditIntegrityWithCheckpoint(ctx, company)
 			if valid || !errors.Is(err, publicgovernance.ErrAuditCheckpointMismatch) {

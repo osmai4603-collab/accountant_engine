@@ -184,7 +184,7 @@ func TestCoverageFinalCancelledContextGuards(t *testing.T) {
 
 	// IterateAuditLogs checks its ctx inside the iteration loop, so it needs
 	// at least one stored log to reach the guard.
-	d.governanceAuditLogs[otherCompanyID] = []publicgovernance.AuditLog{{ID: 1, CompanyID: otherCompanyID}}
+	d.governanceAuditLogs[ledgerStateKey{companyID: otherCompanyID, ledgerID: storage.DefaultLedgerID}] = []publicgovernance.AuditLog{{ID: 1, CompanyID: otherCompanyID}}
 	cases = append(cases, struct {
 		name string
 		call func() error
