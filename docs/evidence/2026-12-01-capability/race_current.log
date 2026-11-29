@@ -1,0 +1,3 @@
+ok  	github.com/osmai4603-collab/accounting_engine/storage/memory	1.050s
+ok  	github.com/osmai4603-collab/accounting_engine/storage/postgres	94.755s
+ok  	github.com/osmai4603-collab/accounting_engine/test/concurrency	1.248s

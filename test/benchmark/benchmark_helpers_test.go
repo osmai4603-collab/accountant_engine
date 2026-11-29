@@ -3,7 +3,9 @@ package benchmark
 import (
 	"context"
 	"os"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -57,7 +59,9 @@ type benchHarness struct {
 	fixture parity.UnifiedFixture
 	engine  sdk.Engine
 	app     publicapplication.Service
+	pool    *pgxpool.Pool
 	cleanup func()
+	nextSeq atomic.Int64
 }
 
 func postgresDSN(tb testing.TB) string {
@@ -152,6 +156,7 @@ func newPostgresBench(tb testing.TB) *benchHarness {
 		fixture: fixture,
 		engine:  engine,
 		app:     app,
+		pool:    testPool,
 		cleanup: func() {
 			_ = engine.Close()
 			testPool.Close()
@@ -173,9 +178,11 @@ func (h *benchHarness) newEntry(tb testing.TB) journal.JournalEntry {
 		tb.Fatalf("benchmark zero: %v", err)
 	}
 	f := h.fixture
-	date := time.Date(2026, time.January, 15, 0, 0, 0, 0, time.UTC)
+	seq := h.nextSeq.Add(1)
+	date := time.Date(2026, time.January, 15, 0, 0, 0, 0, time.UTC).Add(time.Duration(seq) * time.Millisecond)
+	entryID := types.JournalEntryID(uuid.NewSHA1(uuid.NameSpaceOID, []byte(f.Company.ID.String()+":bench:"+strconv.FormatInt(seq, 10))))
 	return journal.JournalEntry{
-		ID: types.NewJournalEntryID(), CompanyID: f.Company.ID,
+		ID: entryID, CompanyID: f.Company.ID,
 		JournalID: types.JournalID(f.Journal.ID), FiscalPeriodID: f.OpenPeriod.ID,
 		Status: journal.EntryDraft, Classification: journal.EntryClassRegular,
 		EffectiveDate: date, PostingDate: date,

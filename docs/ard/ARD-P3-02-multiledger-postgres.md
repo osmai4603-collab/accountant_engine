@@ -2,7 +2,7 @@
 
 - **Decision:** implement multiple independent ledgers per company in Memory and PostgreSQL while preserving the existing primary-ledger default.
 - **Authorization:** user approved Multi-Ledger scope and the required PostgreSQL schema migration on 2026-11-29/30, conditioned on isolation, ledger-aware idempotency, auditability, atomicity, migration safety, parity tests, acceptance evidence, and scope control.
-- **Status:** implementation and repository verification pass on a disposable PostgreSQL 16.15 cluster. Not a production migration or release approval.
+- **Status:** implementation and repository verification pass on a disposable PostgreSQL 16.15 cluster. Latest full-suite and race evidence is tied to base HEAD `728d43b59eb7a4968005da999a89aad67490619e` plus `docs/evidence/2026-12-01-capability/source_checksums_current.txt` (SHA-256 `18bf2c241f9824bcac835a36335e7cfedeba1fbc27b07fa7f248e9a5d18e2ab7`). Not a production migration or release approval.
 
 ## Design
 
@@ -15,12 +15,12 @@ The first write to a secondary ledger creates its registry row and `ledger.creat
 - `TestMultiLedgerPostgresIsolation`: same company, two ledgers, identical idempotency key, posting, reversal, balances and reports, audit, atomic failure, and non-owner RLS behavior.
 - `TestMultiLedgerMigrationRollbackSafety`: up/down/up data counts preserved; down migration refuses to remove non-primary ledger data.
 - Memory `TestMultiLedgerIsolation`: equivalent posting, reversal, balance, audit and isolation contract.
-- `go test ./... -count=1 -skip='^TestPostingLatencySLO$'`: Pass on PostgreSQL 16.15 with matching PG16 utilities; see `docs/evidence/2026-11-29-remediation/full_repo_multiledger_2026-11-30_final.log`.
-- `go test -race ./storage/memory ./storage/postgres ./test/concurrency -count=1`: Pass; see `race_multiledger_2026-11-30.log`.
-- `go vet`, architecture, source integrity, API compatibility, and external-consumer checks: Pass; corresponding `*_multiledger_2026-11-30.log` evidence.
+- `go test -p 1 ./... -count=1 -skip='^TestPostingLatencySLO$'`: Pass on PostgreSQL 16.15; see `docs/evidence/2026-12-01-capability/full_repo_after_current_changes.log`.
+- `go test -race -p 1 ./storage/memory ./storage/postgres ./test/concurrency -count=1`: Pass; see `docs/evidence/2026-12-01-capability/race_current.log`.
+- `go vet`, architecture, source integrity, API compatibility, and PostgreSQL external-consumer checks: Pass; logs are under `docs/evidence/2026-12-01-capability/`.
 
 ## Migration and release limits
 
 No production database was changed. Before applying the migration to a real database, take and verify a restorable backup, capture pre/post row counts and accounting balance totals, inspect constraints/grants, and rehearse lock duration on representative data. The migration adds and validates keys/indexes in a transaction; with unknown production data size, lock and disk impact cannot yet be bounded. Production application-role grants also remain unverified. Rollback refuses when secondary-ledger data exists; recover by forward-fix or restoring a backup rather than discarding those rows.
 
-SLO target remains 1000 TPS, P50 <=15ms, P95 <=50ms. The latest local run measured 84.916 TPS, P50 182.145ms, P95 226.140ms and P99 259.292ms, so performance acceptance fails and P2 remains open. Production environment, workload, reviewer identity and product-owner release authority are unset. Independent IFRS/IAS review and explicit product-owner GO/NO-GO remain required; implementation cannot grant them.
+SLO target remains 1000 TPS, P50 <=15ms, P95 <=50ms. The latest uninstrumented local run after PostgreSQL context batching and SQL lock labels measured 90.538 TPS, P50 171.748ms, P95 201.358ms and P99 296.208ms, so performance acceptance fails and P2 remains open. Results varied across local runs; production workload/environment are unset. Reviewer identity and product-owner release authority are unset. Independent IFRS/IAS review and explicit product-owner GO/NO-GO remain required; implementation cannot grant them.

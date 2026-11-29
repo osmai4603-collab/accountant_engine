@@ -1,9 +1,10 @@
 # P2-02 — تحليل أولي لاختناق مسار Posting
 
 - Commit: `e15acf4f57045009e15151a0799a600b55a3eac6`
+- Current follow-up verification base: `728d43b59eb7a4968005da999a89aad67490619e` + [`source_checksums_current.txt`](../evidence/2026-12-01-capability/source_checksums_current.txt); implementation changes are uncommitted.
 - تاريخ القياس: `2026-11-29`
 - بيئة profiles: Linux/amd64، Go `1.26.3`، PostgreSQL `16.15` محلي؛ 4 CPUs، Intel Core i7-4610M.
-- الحالة: **قيد التحليل**. لا تستخدم هذه المذكرة لإغلاق المهمة؛ خطط SQL وقياسات lock waits لم تُجمع بعد.
+- الحالة: **منفذة جزئيًا**. أضيفت قياسات SQL/locks على fixture اختباري، لكن لا توجد بيانات أعمال/حمل ممثل للإنتاج، ولم تُكرر CPU/heap profiles بعد تغييرات Multi-Ledger.
 
 ## الأدلة المجمعة
 
@@ -38,4 +39,12 @@
 
 بعد تنفيذ عزل PostgreSQL، أعيدت مجموعة المستودع كاملة مع تشغيل الحزم تسلسليًا لتجنب تنافس extension DDL في قاعدة الاختبار؛ نجحت. أحدث SLO مستقل شغّل 1000 عملية و16 عاملًا على PostgreSQL 16.15 محلي وسجل `84.916 TPS`, `P50=182.145ms`, `P95=226.140ms`, `P99=259.292ms`. بقي الهدف بعيدًا، لذلك لا يعتمد P2-03. تفاصيل القياس في [`performance_slo_multiledger_2026-11-30.log`](../evidence/2026-11-29-remediation/performance_slo_multiledger_2026-11-30.log).
 
-الـCPU/heap/trace السابق من 2026-11-29 يسبق تغييرات Multi-Ledger ولا يمثل المصدر النهائي. وما زالت نواقص P2-02 كما هي: tracer لعدد/مدة جولات SQL، خطط على بيانات ممثلة، وقياس lock waits/`pg_stat_activity` تحت حمل. النتيجة الحالية تؤكد فشل SLO فقط ولا تفسر وحدها سبب التراجع؛ لا يُستنتج منها موضع الاختناق الجديد.
+الـCPU/heap السابق من 2026-11-29 يسبق تغييرات Multi-Ledger ولا يمثل المصدر النهائي. لذلك أضيف tracer مع sampled `pg_stat_activity` وخطط `EXPLAIN ANALYZE BUFFERS` على قاعدة اختبار ذات بيانات fixture. آخر trace: [`posting_sql_trace_current.json`](../evidence/2026-12-01-p2/posting_sql_trace_current.json) وسجل التشغيل [`posting_sql_trace_current.log`](../evidence/2026-12-01-p2/posting_sql_trace_current.log): 300 عملية، 23,100 SQL round trips (77 لكل عملية)، و83,964.211ms مجموع زمن SQL المسجل (يشمل مددًا متداخلة تحت التزامن ولا يقارن بمدة الحائط). جمع lock sampling 539 عينة دون أخطاء، ورصد 6,264 مشاهدة انتظار، أقصاها 15 منتظرًا معًا؛ 6,257 كانت advisory waits على `lock:ordered-uow`، و6 على transactionid، و1 على استعلام تعيين السياق لم يُصنف إلى نوع القفل. لم تسجل deadlocks أو temporary files. هذه مشاهدة تشخيصية على حمل اصطناعي وليست قياسًا تمثيليًا للإنتاج؛ وكانت أبطأ من تشغيل trace سابق، ما يؤكد تذبذب هذه البيئة المحلية.
+
+خطة قراءة القيد استخدمت `uq_account_moves_company_ledger_id` للصف المطلوب، واستخدمت الفهرس نفسه لاختيار آخر حركة ثم top-N sort بعد قراءة 320 حركة في fixture (`0.841ms` execution). استعلام idempotency استخدم `uq_posting_idempotency_company_operation_key` (`0.047ms`). هذه الخطة تؤكد شكل المسارات في هذه العينة فقط؛ لا تعمم على أحجام بيانات الإنتاج. تفصيل plans محفوظ في JSON أعلاه.
+
+بعد تجميع تعيين متغيرات سياق الشركة/الدفتر/الفاعل في أمر واحد، أُعيد اختبار SLO غير المراقب بعد إضافة وسوم SQL التشخيصية، على 1000 عملية و16 عاملًا: `90.538 TPS`, `P50=171.748ms`, `P95=201.358ms`, `P99=296.208ms`؛ بقيت الحدود الثلاثة غير متحققة. اختلفت النتائج بين التشغيلات المحلية، لذا لا يُستنتج تحسن/تراجع سببي من مقارنة منفردة. السجل [`slo_after_lock_labeling_2026-12-01.log`](../evidence/2026-12-01-p2/slo_after_lock_labeling_2026-12-01.log) والعينة [`performance_samples.json`](performance_samples.json). لا تقارن هذه النتيجة مباشرة بقياس متزامن مع tracer أو CPU profile.
+
+الوسوم التشخيصية فصلت أقفال UOW المرتبة عن قفل audit chain؛ هذه العينة لم ترصد استعلامًا موسومًا `lock:audit-chain`. كان حمل القياس يستخدم زوج الحسابات نفسه لكل العمليات الـ300، لذلك يُتوقع تركز التنافس على أقفال الحسابات في هذا السيناريو الاصطناعي، لا في كل ملفات الحمل المحتملة. الـCPU profile الحالي [`posting_slo_current_cpu_top.txt`](../evidence/2026-12-01-p2/posting_slo_current_cpu_top.txt) من تشغيل مراقب سجل 123.72 TPS وP50 116.409ms وP95 199.918ms؛ أبرز العينات CPU `Syscall6` بنسبة 25.78%، و`pgxpool.Tx.Exec` cumulative 14.26%، و`PostEntry` cumulative 48.99% (النسب cumulative متداخلة). التشغيل المراقب ليس قياس قبول SLO.
+
+لا يُخفف قفل الحساب أو audit أو ضمان التسلسل والذرية بلا تصميم بديل واختبارات تزامن وفشل. تبقى P2-02 جزئية حتى profiling بعد Multi-Ledger على بيانات وحمل ممثلين، وتبقى P2-03 مفتوحة حتى اجتياز SLO ضمن workload/target معتمدين.

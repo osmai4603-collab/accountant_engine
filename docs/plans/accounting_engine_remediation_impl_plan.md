@@ -4,8 +4,8 @@
 - **الغرض:** معالجة الفجوات والمخاطر التي ظهرت في تقييم المشروع، وتثبيت استقلالية المنتج، والأدلة المحاسبية/الهندسية، والأداء، وحوكمة الإصدار.
 - **المرجع:** المشروع المرفق `accountant_engine-main.zip`؛ تقرير `docs/quality/PROJECT_WIDE_QUALITY_ASSESSMENT_2026-11-28.md`؛ تقرير `docs/quality/PROJECT_QUALITY_ASSESSMENT_2026-11-28.md`؛ `docs/quality/UNIFIED_CAPABILITY_TRACEABILITY_MATRIX.md`؛ `docs/reports/KERNEL_RELEASE_DECISION_FINAL.md`؛ والمهارة `execute_plan_lifecycle.md`.
 - **تاريخ الإنشاء:** 2026-11-28
-- **آخر تحديث:** 2026-11-30
-- **حالة الخطة:** قيد التنفيذ؛ commit المرشح المثبّت `ecd2ac2be7559a241534d3cc0c83887e038b8ec6`. حسم المستخدم نطاق القدرات المتعارضة «داخل النطاق + إثبات» واختار GitHub Actions لبوابة P5. ما زال SLO فاشلًا، ومواصفة بيئة الهدف وأسماء المراجع/صاحب السلطة مطلوبة؛ لا تمثل هذه الحالة اعتمادًا لإصدار المنتج.
+- **آخر تحديث:** 2026-12-01
+- **حالة الخطة:** قيد التنفيذ؛ العمل الحالي على worktree غير committed مبني على HEAD `728d43b59eb7a4968005da999a89aad67490619e` (راجع بصمة المصدر الحالية في سجل الأدلة). حسم المستخدم نطاق القدرات المتعارضة «داخل النطاق + إثبات» واختار GitHub Actions لبوابة P5. ما زال SLO فاشلًا، ومواصفة بيئة الهدف وأسماء المراجع/صاحب السلطة مطلوبة؛ لا تمثل هذه الحالة اعتمادًا لإصدار المنتج.
 - **الالتزام:** لا تُعد هذه الخطة اعتمادًا للإصدار ولا تصريحًا بتغيير الثوابت المحاسبية أو العقود العامة أو نطاق المنتج دون موافقة المستخدم.
 
 ## 0. سياق القرار والقيود
@@ -40,43 +40,43 @@
 ### 2.1 ملخص الحالة
 
 | المرحلة | المهام | منفذة | منفذة جزئيًا | قيد التنفيذ | معلقة / غير مجتازة | اعتماد المرحلة |
-|---|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- | --- |
 | `P1` | 4 | 4 | 0 | 0 | 0 | معتمدة (داخلي) |
-| `P2` | 5 | 1 | 0 | 2 | 2 | غير معتمدة |
-| `P3` | 4 | 0 | 4 | 0 | 0 | غير معتمدة |
+| `P2` | 5 | 1 | 1 | 1 | 2 | غير معتمدة |
+| `P3` | 4 | 1 | 3 | 0 | 0 | غير معتمدة |
 | `P4` | 5 | 1 | 4 | 0 | 0 | غير معتمدة |
 | `P5` | 5 | 0 | 4 | 0 | 1 | غير معتمدة |
 | `P6` | 5 | 0 | 4 | 0 | 1 | غير معتمدة |
 | `P7` | 4 | 0 | 1 | 0 | 3 | غير معتمدة |
-| **الإجمالي** | **32** | **6** | **17** | **2** | **7** | — |
+| **الإجمالي** | **32** | **7** | **17** | **1** | **7** | — |
 
-> 26 مهمة غير مكتملة بالكامل. هذه الحالة لا تُقرأ كاعتماد إصدار.
+> 25 مهمة غير مكتملة بالكامل. هذه الحالة لا تُقرأ كاعتماد إصدار.
 
 ### 2.2 جدول حالة المهام
 
 | المهمة | المرحلة | الحالة | الاعتماديات | المتبقي / الإجراء المطلوب | الدليل / ARD |
-|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- |
 | `P1-01` | `P1` | منفذة | لا شيء | — | [`ARD-P1-01-baseline.md`](../ard/ARD-P1-01-baseline.md) |
-| `P1-02` | `P1` | منفذة | `P1-01` | أُعيد التشغيل على PostgreSQL 16.15 بأدوات مطابقة؛ full suite عدا SLO وبقية الفحوص Pass | [`ARD-P1-02-baseline-tests.md`](../ard/ARD-P1-02-baseline-tests.md) |
+| `P1-02` | `P1` | منفذة | `P1-01` | أُعيد التشغيل على PostgreSQL 16.15 بأدوات مطابقة؛ full suite عدا SLO وبقية الفحوص Pass | [`full_repo_after_lock_labeling.log`](../evidence/2026-12-01-capability/full_repo_after_lock_labeling.log) |
 | `P1-03` | `P1` | منفذة | `P1-01` | جرد فقط؛ قرارات النطاق/المراجعة معلقة | [`ARD-P1-03-conflict-inventory.md`](../ard/ARD-P1-03-conflict-inventory.md) |
 | `P1-04` | `P1` | منفذة | `P1-02`، `P1-03` | سجل موحد يربط النتائج بالمخرجات والـ commit والبيئة | [`ARD-P1-04-evidence-register.md`](../ard/ARD-P1-04-evidence-register.md) |
 | `P2-01` | `P2` | منفذة (بيئة محلية) | `P1` (اعتماد المرحلة) | تكرار القياس على Target Environment بعد تعريفها؛ القياس الحالي محلي وفاشل | [`P2-01_POSTGRES_SLO_BASELINE_2026-11-29.md`](../reports/P2-01_POSTGRES_SLO_BASELINE_2026-11-29.md) |
-| `P2-02` | `P2` | قيد التنفيذ | `P2-01` | SQL roundtrip tracer، `EXPLAIN` على بيانات ممثلة، lock waits/`pg_stat_activity`، وإعادة profiling بعد Multi-Ledger | [`P2-02_POSTING_BOTTLENECK_ANALYSIS_2026-11-29.md`](../reports/P2-02_POSTING_BOTTLENECK_ANALYSIS_2026-11-29.md) |
-| `P2-03` | `P2` | قيد التنفيذ | `P2-02` | تحسين إضافي حتى تحقيق SLO؛ آخر قياس Fail: 84.916 TPS، P50 182.145ms، P95 226.140ms، مع الحفاظ على الثوابت | [`P2-02_POSTING_BOTTLENECK_ANALYSIS_2026-11-29.md`](../reports/P2-02_POSTING_BOTTLENECK_ANALYSIS_2026-11-29.md) |
+| `P2-02` | `P2` | منفذة جزئيًا | `P2-01` | tracer وlock sampling وEXPLAIN وCPU profile على fixture تجريبي جُمعت؛ profiling وحمل ممثلان للإنتاج ما زالا مطلوبين | [`posting_sql_trace_current.json`](../evidence/2026-12-01-p2/posting_sql_trace_current.json)، [`P2-02_POSTING_BOTTLENECK_ANALYSIS_2026-11-29.md`](../reports/P2-02_POSTING_BOTTLENECK_ANALYSIS_2026-11-29.md) |
+| `P2-03` | `P2` | قيد التنفيذ | `P2-02` | آخر قياس مستقل Fail: 90.538 TPS، P50 171.748ms، P95 201.358ms، P99 296.208ms؛ آخر trace نسب sampled waits إلى أقفال UOW المرتبة على fixture اصطناعي | [`slo_after_lock_labeling_2026-12-01.log`](../evidence/2026-12-01-p2/slo_after_lock_labeling_2026-12-01.log)، [`posting_sql_trace_current.json`](../evidence/2026-12-01-p2/posting_sql_trace_current.json) |
 | `P2-04` | `P2` | معلقة | `P2-03` | حمل متزامن + retry/timeout/connection failure + فحص duplicate والرصيد + p95/p99 وlock waits | — |
 | `P2-05` | `P2` | معلقة | `P2-04` | قرار Pass/Fail/Exception مرتبط بالـ commit والبيئة، دون waive لثابت أو عزل | — |
-| `P3-01` | `P3` | منفذة جزئيًا | `P1` (اعتماد المرحلة) | قرار النطاق لبقية القدرات المتعارضة؛ Multi-Ledger موثق التنفيذ لكنه بلا قبول مستقل | [`MULTI_LEDGER_CAPABILITY_AUDIT_2026-11-29.md`](../reports/MULTI_LEDGER_CAPABILITY_AUDIT_2026-11-29.md)، [`MULTI_LEDGER_POSTGRES_MIGRATION_PLAN.md`](MULTI_LEDGER_POSTGRES_MIGRATION_PLAN.md) |
+| `P3-01` | `P3` | منفذة | `P1` (اعتماد المرحلة) | النطاق حُسم بموجب CHG-002/003/005؛ قبول كل قدرة ومراجعتها مستقلان | [`MULTI_LEDGER_CAPABILITY_AUDIT_2026-11-29.md`](../reports/MULTI_LEDGER_CAPABILITY_AUDIT_2026-11-29.md)، [`MULTI_LEDGER_POSTGRES_MIGRATION_PLAN.md`](MULTI_LEDGER_POSTGRES_MIGRATION_PLAN.md) |
 | `P3-02` | `P3` | منفذة جزئيًا | `P3-01` | توحيد تصنيف كل القدرات بين Scope Profile ومصفوفة التتبع | [`ARD-P3-02-multiledger-postgres.md`](../ard/ARD-P3-02-multiledger-postgres.md) |
 | `P3-03` | `P3` | منفذة جزئيًا | `P3-02` | سيناريوهات قبول قابلة للتنفيذ لكل قدرة، وتوفير متطلبات المنتج والمراجعة المستقلة | [`CAPABILITY_ACCEPTANCE_2026-11-30.md`](../quality/CAPABILITY_ACCEPTANCE_2026-11-30.md) |
-| `P3-04` | `P3` | منفذة جزئيًا | `P3-03` | مستهلك خارجي مستقل عبر PostgreSQL host وتثبيت نسخة SDK/API المرشحة | [`CAPABILITY_ACCEPTANCE_2026-11-30.md`](../quality/CAPABILITY_ACCEPTANCE_2026-11-30.md)، `test/external_consumer` |
+| `P3-04` | `P3` | منفذة جزئيًا | `P3-03` | رحلة المستهلك الخارجي عبر PostgreSQL نجحت؛ اختلاف تصنيف conflict/retry taxonomy ما زال مسجلًا للمراجعة قبل اعتماد العقد | [`external_consumer_after_lock_labeling.log`](../evidence/2026-12-01-capability/external_consumer_after_lock_labeling.log)، [`CAPABILITY_ACCEPTANCE_2026-11-30.md`](../quality/CAPABILITY_ACCEPTANCE_2026-11-30.md) |
 | `P4-01` | `P4` | منفذة | `P3` (اعتماد المرحلة) | إنشاء ARD مستقل للمهمة وفق `P7-04`؛ الثوابت موثقة في سجل kernel | [`KERNEL_ACCOUNTING_INVARIANTS.md`](../../internal/kernel/KERNEL_ACCOUNTING_INVARIANTS.md)، [`TEST_TRACEABILITY_INDEX.md`](../quality/TEST_TRACEABILITY_INDEX.md) |
 | `P4-02` | `P4` | منفذة جزئيًا | `P4-01` | مراجعة مستقلة شاملة لدورة create → validate → post → reverse | [`ARD-P3-02-multiledger-postgres.md`](../ard/ARD-P3-02-multiledger-postgres.md)، suite وrace evidence |
 | `P4-03` | `P4` | منفذة جزئيًا | `P4-02` | تعيين مراجع IFRS 9/15/16 وIAS 12 وتوثيق حدود الادعاء المعياري | [`CAPABILITY_ACCEPTANCE_2026-11-30.md`](../quality/CAPABILITY_ACCEPTANCE_2026-11-30.md) |
-| `P4-04` | `P4` | منفذة جزئيًا | `P4-02` | توسيع parity ليشمل durability وجميع سيناريوهات المدارات وتوثيق الفروق المقصودة | `test/contract_parity`، capability acceptance trace |
+| `P4-04` | `P4` | منفذة جزئيًا | `P4-02` | parity لمجال الترحيل والعكس والرصيد على Memory/PostgreSQL ناجح؛ تبقى سيناريوهات durability والمدارات والفروق المقصودة | [`p4_04_accounting_domain_parity_test.go`](../../test/contract_parity/p4_04_accounting_domain_parity_test.go)، [`full_repo_after_lock_labeling.log`](../evidence/2026-12-01-capability/full_repo_after_lock_labeling.log) |
 | `P4-05` | `P4` | منفذة جزئيًا | `P4-03`، `P4-04` | حزمة أدلة نهائية + اعتماد IFRS/IAS المستقل | [`EVIDENCE_REGISTER.md`](../evidence/2026-11-29-remediation/EVIDENCE_REGISTER.md) |
-| `P5-01` | `P5` | منفذة جزئيًا | `P2`، `P3`، `P4` (اعتماد المراحل) | إنشاء workflow/runner آلي موحد بدل التصميم الورقي فقط | [`REMEDIATION_RELEASE_GATE_2026-11-30.md`](../quality/REMEDIATION_RELEASE_GATE_2026-11-30.md) |
-| `P5-02` | `P5` | منفذة جزئيًا | `P5-01` | إدراج external consumer وAPI/architecture checks داخل CI | evidence logs و`test/external_consumer` |
-| `P5-03` | `P5` | منفذة جزئيًا | `P5-01` | إثبات كل نسخة PostgreSQL مدعومة وإعدادات production | full-suite وmigration evidence |
+| `P5-01` | `P5` | منفذة جزئيًا | `P2`، `P3`، `P4` (اعتماد المراحل) | أضيف workflow للتحقق الشامل وworkflow يدوي لبوابة SLO؛ لم يُشغلا على GitHub بعد | [`accounting-engine-ci.yml`](../../.github/workflows/accounting-engine-ci.yml)، [`accounting-engine-release-performance.yml`](../../.github/workflows/accounting-engine-release-performance.yml) |
+| `P5-02` | `P5` | منفذة جزئيًا | `P5-01` | external consumer وAPI/architecture checks في CI؛ انتظار تشغيل hosted workflow وإصدار SDK/API مرشح معتمد | workflows وevidence logs و`test/external_consumer` |
+| `P5-03` | `P5` | منفذة جزئيًا | `P5-01` | PostgreSQL 16.15 CI وDB نظيفة معرفة؛ إصدارات الإنتاج ودعم بقية الإصدارات غير محددين، hosted run معلق | workflow وfull-suite/migration evidence |
 | `P5-04` | `P5` | منفذة جزئيًا | `P5-02`، `P5-03` | ربط suite إلزامي بكل قدرة Supported وإغلاق حالات Not Verified | [`CAPABILITY_ACCEPTANCE_2026-11-30.md`](../quality/CAPABILITY_ACCEPTANCE_2026-11-30.md) |
 | `P5-05` | `P5` | غير مجتازة | `P5-04` | تشغيل البوابة كاملة على clean checkout بعد تجاوز SLO | [`REMEDIATION_RELEASE_GATE_2026-11-30.md`](../quality/REMEDIATION_RELEASE_GATE_2026-11-30.md) |
 | `P6-01` | `P6` | منفذة جزئيًا | `P1` (اعتماد المرحلة) | تعريف واعتماد Target Environment والـ workload والـ grants | [`TARGET_ENVIRONMENT_INVENTORY_2026-11-29.md`](../reports/TARGET_ENVIRONMENT_INVENTORY_2026-11-29.md) |
@@ -668,7 +668,7 @@
 ### 4.4 مسارات التنفيذ المتوازية النشطة (`CHG-005`)
 
 | المسار | المهام | ملكية حصرية | محظور على المسار | حالة التبعية |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | `A` — الأداء | `P2-02` ← `P2-03` ← `P2-04` ← `P2-05` | `storage/postgres/**`، `storage/memory/**`، `pkg/spi/storage/**`، `test/benchmark/**`، `docs/reports/P2-*`، `docs/evidence/2026-12-01-p2/**`، ARDs `P2-02..05` | الخطة، السجل المركزي، `docs/quality/**`، CI، `test/contract_parity/**`، `test/external_consumer/**`، migrations | قابل للبدء فورًا؛ قياس محلي فقط إلى أن تُعطى بيئة الهدف، و`P2-05` يبقى Fail/Not Verified |
 | `B` — القدرات والمحاسبة | `P3-01` ← `P3-02` ← `P3-03` ← `P3-04`؛ `P4-01` ← `P4-02` ← `P4-03`/`P4-04` ← `P4-05` | `docs/quality/**` عدا بوابة P5، `test/external_consumer/**`، `test/contract_parity/**`، `docs/reports/ACCOUNTING_*` و`IFRS_*`، `docs/evidence/2026-12-01-capability/**`، ARDs `P3/P4` | الخطة، السجل المركزي، كود `storage/**` و`pkg/**`، `test/benchmark/**`، CI | يبدأ فورًا بقرار `CHG-005`؛ الحكم المعياري النهائي معلّق على اسم المراجع المستقل |
 | `C` — بوابة CI | `P5-01` ← `P5-02`/`P5-03` ← `P5-04` ← `P5-05` | `.github/workflows/**`، `scripts/remediation_gate.sh`، `docs/quality/REMEDIATION_RELEASE_GATE_2026-11-30.md`، `docs/evidence/2026-12-01-ci/**`، ARDs `P5` | الخطة، السجل المركزي، كود الإنتاج والاختبارات، بقية `docs/quality/**` | يبدأ فورًا بالتحقق الثابت؛ `P5-05` لا يجتاز حتى إغلاق SLO في المسار `A` |
@@ -696,21 +696,21 @@
 | المرحلة | الحالة | تاريخ التحقق | الأدلة والنتائج | النواقص/المخاطر |
 | --- | --- | --- | --- | --- |
 | `P1` | معتمدة للتقدم | 2026-11-29 | [`docs/evidence/2026-11-29-remediation/`](../evidence/2026-11-29-remediation/)، `docs/ard/ARD-P1-*.md` | معايير المرحلة اجتازت؛ اعتماد P1 داخلي لتنفيذ الاعتماديات اللاحقة، دون اعتماد إصدار المنتج |
-| `P2` | قيد التنفيذ | 2026-11-29 | [`P2-01_POSTGRES_SLO_BASELINE_2026-11-29.md`](../reports/P2-01_POSTGRES_SLO_BASELINE_2026-11-29.md)، [`P2-02_POSTING_BOTTLENECK_ANALYSIS_2026-11-29.md`](../reports/P2-02_POSTING_BOTTLENECK_ANALYSIS_2026-11-29.md) | SLO المحلي Fail؛ تحليل SQL والأقفال ناقص؛ لا Target Environment معتمد |
-| `P3` | غير معتمدة | — | — | القرار حسم Multi-Ledger داخل النطاق. اختبارات محلية PostgreSQL/Memory وrollback موجودة؛ ما زالت parity الشاملة، تصنيف مصفوفة القدرات وبقية التعارضات بحاجة إغلاق ومراجعة |
-| `P4` | غير معتمدة | — | — | لم تُنفذ |
-| `P5` | غير معتمدة | — | — | لم تُنفذ |
+| `P2` | قيد التنفيذ | 2026-12-01 | [`posting_sql_trace_current.json`](../evidence/2026-12-01-p2/posting_sql_trace_current.json)، [`slo_after_pg_roundtrip_batch_2026-12-01.log`](../evidence/2026-12-01-p2/slo_after_pg_roundtrip_batch_2026-12-01.log) | tracer وقياس lock جمعت على fixture؛ SLO Fail؛ لا Target Environment أو حمل إنتاجي معتمد |
+| `P3` | قيد التنفيذ | 2026-12-01 | [`full_repo_after_current_changes.log`](../evidence/2026-12-01-capability/full_repo_after_current_changes.log)، [`external_consumer_current.log`](../evidence/2026-12-01-capability/external_consumer_current.log) | Multi-Ledger اجتاز اختبارات العزل والrollback وparity المحلية؛ قبول بقية القدرات ومراجعة IFRS/IAS المستقلة لم تكتمل |
+| `P4` | قيد التنفيذ | 2026-12-01 | [`p4_04_accounting_domain_parity_test.go`](../../test/contract_parity/p4_04_accounting_domain_parity_test.go)، [`full_repo_after_current_changes.log`](../evidence/2026-12-01-capability/full_repo_after_current_changes.log) | lifecycle parity الأساسية ناجحة؛ تعيين المراجع المستقل ومراجعة المعايير وأدلة durability ما زالت مطلوبة |
+| `P5` | قيد التنفيذ | 2026-12-01 | [`accounting-engine-ci.yml`](../../.github/workflows/accounting-engine-ci.yml)، [`accounting-engine-release-performance.yml`](../../.github/workflows/accounting-engine-release-performance.yml) | workflows أضيفت؛ hosted run على GitHub لم يُجر بعد، وسجل performance الحالي Fail |
 | `P6` | غير معتمدة | — | — | جرد محلي مكتمل؛ Target Environment، grants لدور الإنتاج، قياس حجم/زمن migration وDR restore غير مثبتة |
 | `P7` | غير معتمدة | — | — | لا قرار إصدار جديد |
 
 ### 5.3 سجل تغييرات الخطة
 
 | المعرّف | التاريخ | التغيير وسببه | الأثر على النطاق/الاعتماديات/التوازي/المخاطر | الموافقة | الحالة |
-|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- |
 | `CHG-001` | 2026-11-28 | إنشاء خطة معالجة استنادًا إلى تقييم الرأس الحالي والمهارة التنفيذية | إنشاء مراحل ومهام دون تغيير متطلبات المنتج أو الكود | غير مطلوبة لإنشاء الخطة؛ مطلوب اعتماد المستخدم قبل تنفيذ تغييرات جوهرية | تاريخي |
 | `CHG-002` | 2026-11-29 | أكد المستخدم الإبقاء على حدود SLO، وإدخال Multi-Ledger في النطاق مع اشتراط الإثبات؛ كما حدد أن Go/PG/OS/الموارد والحمل الإنتاجي غير معتمدة، وأن المراجعة المحاسبية المستقلة وسلطة GO/NO-GO مطلوبة لكن هوياتها/إجراءاتها غير معينة | لا تخفض SLO. يسجل تعدد الدفاتر داخل النطاق ولا يعلن دعمه قبل الإثبات. إصدارات الاختبار المحلية ليست Target Environment. لا يحق لمنفذ الخطة اعتماد GO/NO-GO لنفسه | المستخدم في هذه المحادثة؛ تعيين المراجع وسلطة الإصدار ما زال مطلوبًا | معتمد بالنطاق المحدد؛ تعيين البيئة والمراجع والسلطة معلق |
 | `CHG-003` | 2026-11-29 | أجاز المستخدم صراحة migration PostgreSQL المطلوب لإدخال Multi-Ledger، وألزم عزل القيود/الأسطر/الأرصدة/العمليات، idempotency، auditability، atomicity، سلامة البيانات، migration recovery، parity tests، وعدم توسيع النطاق | يجيز الأعمدة/المفاتيح/السياسات اللازمة لهذه القدرة فقط؛ لا يسمح بإسقاط بيانات أو إطلاق ادعاء اكتمال قبل الاختبارات. خطة التنفيذ/الرجوع: [`MULTI_LEDGER_POSTGRES_MIGRATION_PLAN.md`](MULTI_LEDGER_POSTGRES_MIGRATION_PLAN.md) | المستخدم في هذه المحادثة | معتمد؛ التنفيذ والتحقق قيد العمل |
-| `CHG-004` | 2026-11-30 | نُفذ تصميم migration وعزل PostgreSQL/Memory واختبارات القبول الجزئية ضمن CHG-003 | لا يوسع النطاق؛ يظل التطبيق على الإنتاج ممنوعًا حتى inventory للحجم/الأقفال، grants لدور التطبيق، ونسخة احتياطية قابلة للاستعادة. لا ادعاء اكتمال حتى كامل suite والمراجعة المستقلة | مشمول بتفويض المستخدم الصريح في CHG-003 | قيد التنفيذ والتحقق |
+| `CHG-004` | 2026-11-30 | نُفذ migration وعزل PostgreSQL/Memory؛ أعيدت مجموعة المستودع وrace وparity وstatic/external checks ونجحت على البيئة المحلية المؤقتة | لا يوسع النطاق؛ يظل تطبيق الإنتاج ممنوعًا حتى inventory للحجم/الأقفال، grants لدور التطبيق، ونسخة احتياطية قابلة للاستعادة. القبول الفني محصور بالسيناريوهات المختبرة؛ مراجعة IFRS/IAS المستقلة لازمة | مشمول بتفويض المستخدم الصريح في CHG-003 | تنفيذ فني متحقق محليًا؛ مراجعة وقبول الإنتاج معلقان |
 | `CHG-005` | 2026-11-30 | تثبيت commit المرشح `ecd2ac2`، وحسم نطاق القدرات المتعارضة «داخل النطاق + إثبات»، واختيار GitHub Actions لبوابة P5 | توسيع نطاقي: التقارير وreconciliation وconsolidation والدفاتر المساعدة وevent ingestion ووحدات المعايير تدخل النطاق لكنها لا تُصنّف Supported قبل بوابة قبول؛ ملكية المسارات المتوازية: P2 = مسار posting/Aداء، P3+P4 = الوثائق والقبول المحاسبي، P5 = CI، والمنسّق = الخطة والسجل المركزي | المستخدم في هذه المحادثة؛ مواصفة بيئة الهدف وأسماء المراجع/صاحب السلطة ما زالت مطلوبة | معتمد؛ التنفيذ جارٍ |
 
 ## 6. قرارات يجب حسمها قبل المهام ذات الصلة

@@ -1,10 +1,10 @@
-# Capability acceptance trace — 2026-11-30
+# Capability acceptance trace — 2026-11-30 (updated 2026-12-01)
 
-This is a repository test trace, not a product certification. Evidence is tied to `e15acf4f57045009e15151a0799a600b55a3eac6` plus the worktree checksum manifest in `docs/evidence/2026-11-29-remediation/source_checksums_multiledger_2026-11-30.txt`. Full suite and external-consumer commands passed as recorded in `EVIDENCE_REGISTER.md`.
+This is a repository test trace, not a product certification. Latest technical evidence is tied to the current worktree source checksum manifest [`source_checksums_current.txt`](../evidence/2026-12-01-capability/source_checksums_current.txt) (SHA-256 `18bf2c241f9824bcac835a36335e7cfedeba1fbc27b07fa7f248e9a5d18e2ab7`). Full suite, race, API/architecture/static and PostgreSQL external-consumer results are recorded in [`EVIDENCE_REGISTER.md`](../evidence/2026-11-29-remediation/EVIDENCE_REGISTER.md). It remains evidence for repository tests, not release approval or IFRS/IAS certification.
 
 | Capability | Acceptance scenario and evidence | Repository result | Remaining limit |
 | --- | --- | --- | --- |
-| Multi-Ledger | Two ledgers under one company; same idempotency key; post/reverse; only matching ledger's balances/reports/audit/event mappings; injected failure; RLS role; migration down/up count checks | Pass: Memory and PostgreSQL tests; see [`ARD-P3-02`](../ard/ARD-P3-02-multiledger-postgres.md) | Production grants, target workload, migration rehearsal on representative data and product-owner release approval not set |
+| Multi-Ledger | Two ledgers under one company; same idempotency key; post/reverse; only matching ledger's balances/reports/audit/event mappings; injected failure; RLS role; migration down/up count checks | Pass for tested repository scenarios on Memory and PostgreSQL; complete repository and race runs pass in current evidence; see [`ARD-P3-02`](../ard/ARD-P3-02-multiledger-postgres.md) | Production grants, target workload, migration rehearsal on representative data, independent accounting review and product-owner release approval not set |
 | Reporting | Reporting package tests and report reads in PostgreSQL suite | Repository tests pass | Business-specific report acceptance/sign-off not supplied |
 | Reconciliation | Reconciliation package and external enterprise contracts | Repository tests pass | Independent product acceptance and production data scenarios not supplied |
 | Consolidation | Consolidation package and external enterprise contracts | Repository tests pass | Intercompany policy and production acceptance criteria not supplied |
@@ -17,7 +17,7 @@ This is a repository test trace, not a product certification. Evidence is tied t
 
 ## Public external consumer contract
 
-`test/external_consumer` is a separate Go module and imports only public `pkg/api`, `pkg/sdk`, `pkg/spi`, and the public Memory adapter. It exercises company/master data setup and the public SDK posting journey; enterprise tests cover cancellation, year-end closing, consolidation and other public contracts. The separate command passed on 2026-11-30. This proves the Memory public API journey only: a PostgreSQL external-host journey, PostgreSQL-specific retry behavior and release-version compatibility remain `Not Verified`.
+`test/external_consumer` is a separate Go module and imports only public `pkg/api`, `pkg/sdk`, `pkg/spi`, and public adapters. Its PostgreSQL host journey now passes on a disposable PostgreSQL 16.15 instance: posting, reversal and final zero balance were observed. The run logs the current retry conflict taxonomy as `ErrConflict`; product approval of this taxonomy and compatibility against a formally selected release version remain `Not Verified`.
 
 ## Acceptance policy
 

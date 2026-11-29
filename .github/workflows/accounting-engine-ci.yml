@@ -1,0 +1,80 @@
+name: Accounting Engine CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  repository-verification:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:16.15
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      POSTGRES_URL: postgres://postgres:postgres@127.0.0.1:5432/accounting_test?sslmode=disable
+      EXTERNAL_POSTGRES_ADMIN_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres?sslmode=disable
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: 1.26.3
+          cache: true
+
+      - name: Create isolated test database
+        run: createdb --host=127.0.0.1 --username=postgres accounting_test
+        env:
+          PGPASSWORD: postgres
+
+      - name: Static, API, architecture, and source checks
+        run: |
+          set -o pipefail
+          mkdir -p ci-logs
+          go vet ./... 2>&1 | tee ci-logs/go-vet.log
+          ./scripts/verify_architecture.sh 2>&1 | tee ci-logs/architecture.log
+          ./scripts/check_api_compat.sh 2>&1 | tee ci-logs/api-compat.log
+          ./scripts/verify_integrity.sh 2>&1 | tee ci-logs/source-integrity.log
+
+      - name: Full repository integration suite
+        run: |
+          set -o pipefail
+          mkdir -p ci-logs
+          go test -p 1 ./... -count=1 -skip='^TestPostingLatencySLO$' 2>&1 | tee ci-logs/full-suite.log
+
+      - name: Race checks
+        run: |
+          set -o pipefail
+          go test -race -p 1 ./storage/memory ./storage/postgres ./test/concurrency -count=1 2>&1 | tee ci-logs/race.log
+
+      - name: External consumer and PostgreSQL host contract
+        working-directory: test/external_consumer
+        run: |
+          set -o pipefail
+          go test -v ./... -count=1 2>&1 | tee ../../ci-logs/external-consumer.log
+
+      - name: Upload verification logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: accounting-engine-ci-logs
+          path: ci-logs/
+          if-no-files-found: warn
+          retention-days: 30

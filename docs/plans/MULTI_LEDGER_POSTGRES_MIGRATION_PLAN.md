@@ -1,7 +1,7 @@
 # خطة migration وإثبات Multi-Ledger لـ PostgreSQL
 
 - القرار: المستخدم أقر دخول Multi-Ledger في النطاق وصرح صراحة بترحيل schema ضمن شروطه في 2026-11-29.
-- الحالة: التنفيذ والتحقق على PostgreSQL 16.15 مؤقت مكتملان لشروط العزل والـ parity الموثقة أدناه؛ لم تُطبق migration على أي قاعدة تشغيل أو إنتاج.
+- الحالة: التنفيذ والتحقق على PostgreSQL 16.15 مؤقت مكتملان لشروط العزل والـ parity الموثقة أدناه؛ full suite وrace وexternal host checks الحالية نجحت. لم تُطبق migration على أي قاعدة تشغيل أو إنتاج.
 - النطاق: جداول القيود، الأسطر، الأرصدة، idempotency، audit/checkpoints، إقفالات السنة، تسلسل اليومية، public-event idempotency ومابّات أحداث الدفتر وسياسات RLS وسجل الدفاتر فقط؛ لا تغيير غير مرتبط.
 - الترحيل: `202611290001_multiledger_scoping.sql` مع migration عكسي محروس.
 
@@ -33,7 +33,7 @@
 - Pass: PostgreSQL 16.15 مؤقت — posting/reversal، عزل القراءة والتقارير والأرصدة، المفتاح نفسه عبر دفترين، audit مستقل، rollback ذري للفشل، materialized balances، RLS بدور غير مالك، وعزل مابّات الأحداث بين ledger IDs.
 - Pass: down/up يحافظ على counts للقيود/الأسطر/الأرصدة/audit، ويرفض الرجوع بوجود دفتر secondary.
 - Pass: Memory — عزل القيود والأرصدة/idempotency والتدقيق، reversal، ورفض reversal عبر الدفاتر.
-- Pass: كامل `go test ./... -count=1 -skip='^TestPostingLatencySLO$'`، race suite، external consumer، vet، architecture، source integrity، وAPI compatibility بعد تعديل snapshot كي لا يحتسب الحقول الخاصة.
-- Fail: أحدث SLO على المصدر الحالي — `84.916 TPS`, P50 `182.145ms`, P95 `226.140ms`, P99 `259.292ms` مقابل الأهداف المعتمدة.
+- Pass: كامل `go test -p 1 ./... -count=1 -skip='^TestPostingLatencySLO$'`، race suite، external consumer مع PostgreSQL host journey، vet، architecture، source integrity، وAPI compatibility؛ الأدلة الحالية في `docs/evidence/2026-12-01-capability/`.
+- Fail: أحدث SLO غير المراقب بعد تجميع تعيين سياق PostgreSQL ووسوم التشخيص — `90.538 TPS`, P50 `171.748ms`, P95 `201.358ms`, P99 `296.208ms` مقابل الأهداف المعتمدة؛ تفاصيل التشغيل في `docs/evidence/2026-12-01-p2/`.
 - لم يكتمل: فحوص `pg_dump`/restore على قاعدة هدف وإثبات grants لدور التشغيل؛ قاعدة الإنتاج ونسختها وسياسة grants غير معروفة.
 - لا تدعي هذه الحالة جاهزية إنتاجية أو مراجعة IFRS/IAS مستقلة أو اعتماد GO/NO-GO.

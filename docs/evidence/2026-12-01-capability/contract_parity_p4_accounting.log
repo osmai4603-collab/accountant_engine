@@ -1,0 +1,15 @@
+=== RUN   TestP4AccountingDomainParity
+=== RUN   TestP4AccountingDomainParity/memory/P4AccountingDomainParity
+    p4_04_accounting_domain_parity_test.go:101: memory P4 posted ID=6e444f53-14f8-4b07-892c-51856d0a966e status=posted date=2026-11-29 22:58:06.008591995 +0000 UTC balanceAsOf=2026-11-29 22:58:07.00883979 +0000 UTC currency=USD balance=150
+    p4_04_accounting_domain_parity_test.go:133: memory accounting outcome: {PostedStatus:posted ReversalStatus:posted OriginalStatus:reversed BalanceAfterPost:150 BalanceAfterReversal:0} durability=false
+=== RUN   TestP4AccountingDomainParity/postgres/P4AccountingDomainParity
+    p4_04_accounting_domain_parity_test.go:101: postgres P4 posted ID=a22ddc35-661c-4058-825a-44f82a75487b status=posted date=2026-11-29 22:58:07.113231427 +0000 UTC balanceAsOf=2026-11-29 22:58:08.125781048 +0000 UTC currency=USD balance=150
+    p4_04_accounting_domain_parity_test.go:133: postgres accounting outcome: {PostedStatus:posted ReversalStatus:posted OriginalStatus:reversed BalanceAfterPost:150 BalanceAfterReversal:0} durability=true
+=== NAME  TestP4AccountingDomainParity
+    p4_04_accounting_domain_parity_test.go:145: P4 accounting-domain parity verified on the compared facts; durability remains excluded: {PostedStatus:posted ReversalStatus:posted OriginalStatus:reversed BalanceAfterPost:150 BalanceAfterReversal:0}
+--- PASS: TestP4AccountingDomainParity (1.26s)
+    --- PASS: TestP4AccountingDomainParity/memory/P4AccountingDomainParity (0.00s)
+    --- PASS: TestP4AccountingDomainParity/postgres/P4AccountingDomainParity (1.26s)
+PASS
+contract parity report not written: filtered test run
+ok  	github.com/osmai4603-collab/accounting_engine/test/contract_parity	1.265s

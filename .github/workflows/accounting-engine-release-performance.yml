@@ -1,0 +1,60 @@
+name: Accounting Engine Release Performance Gate
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  posting-slo:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16.15
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      POSTGRES_URL: postgres://postgres:postgres@127.0.0.1:5432/accounting_test?sslmode=disable
+      POSTING_SLO_WORKERS: "16"
+      POSTING_SLO_OPS: "1000"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: 1.26.3
+          cache: true
+
+      - name: Create isolated test database
+        run: createdb --host=127.0.0.1 --username=postgres accounting_test
+        env:
+          PGPASSWORD: postgres
+
+      - name: Enforce posting release targets
+        run: |
+          set -o pipefail
+          mkdir -p ci-logs
+          go test -v ./test/benchmark -run '^TestPostingLatencySLO$' -count=1 2>&1 | tee ci-logs/posting-slo.log
+
+      - name: Upload performance evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: accounting-engine-release-performance
+          path: |
+            ci-logs/
+            docs/reports/performance_samples.json
+          if-no-files-found: warn
+          retention-days: 90

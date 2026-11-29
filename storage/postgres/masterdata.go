@@ -74,6 +74,13 @@ func (d *Driver) CreateCompany(ctx context.Context, company masterdata.Company) 
 			}
 			return err
 		}
+		// Keep the implicit primary ledger in sync for companies created after
+		// the Multi-Ledger migration. This is atomic with company creation.
+		if _, err := tx.Exec(ctx, `INSERT INTO company_ledgers(company_id,ledger_id,created_by)
+			VALUES($1,'primary',COALESCE(NULLIF(current_setting('app.current_actor_id',true),''),'system'))
+			ON CONFLICT(company_id,ledger_id) DO NOTHING`, uuid.UUID(company.ID)); err != nil {
+			return err
+		}
 		return nil
 	}); err != nil {
 		return err

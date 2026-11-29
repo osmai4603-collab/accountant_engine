@@ -116,16 +116,10 @@ func (d *Driver) ExecuteWithOptions(ctx context.Context, opts storage.TxOptions,
 	}
 	defer rollback()
 
-	if _, err := tx.Exec(ctx, "SELECT set_config('app.current_company_id', $1, true)", uuid.UUID(companyID).String()); err != nil {
+	if _, err := tx.Exec(ctx, `SELECT set_config('app.current_company_id', $1, true),
+		set_config('app.current_ledger_id', $2, true), set_config('app.current_actor_id', $3, true)`,
+		uuid.UUID(companyID).String(), ledgerID, actorFromContext(ctx)); err != nil {
 		return translateTransactionError(err)
-	}
-	if _, err := tx.Exec(ctx, "SELECT set_config('app.current_ledger_id', $1, true)", ledgerID); err != nil {
-		return translateTransactionError(err)
-	}
-	if actorID, ok := storage.ActorFromContext(ctx); ok {
-		if _, err := tx.Exec(ctx, "SELECT set_config('app.current_actor_id', $1, true)", actorID); err != nil {
-			return translateTransactionError(err)
-		}
 	}
 	if !opts.ReadOnly {
 		if err := ensureLedgerRegistered(ctx, tx, uuid.UUID(companyID), ledgerID); err != nil {
@@ -213,24 +207,14 @@ func (d *Driver) beginCompanyTxUnscoped(ctx context.Context, companyID uuid.UUID
 	if err != nil {
 		return nil, err
 	}
-	if _, err := tx.Exec(ctx, "SELECT set_config('app.current_company_id', $1, true)", companyID.String()); err != nil {
+	ledgerID := currentLedgerID(ctx)
+	if _, err := tx.Exec(ctx, `SELECT set_config('app.current_company_id', $1, true),
+		set_config('app.current_ledger_id', $2, true), set_config('app.current_actor_id', $3, true)`,
+		companyID.String(), ledgerID, actorFromContext(ctx)); err != nil {
 		if rollbackErr := tx.Rollback(context.WithoutCancel(ctx)); rollbackErr != nil && !errors.Is(rollbackErr, pgx.ErrTxClosed) {
 			return nil, errors.Join(err, fmt.Errorf("rollback tenant context transaction: %w", rollbackErr))
 		}
 		return nil, err
-	}
-	ledgerID := currentLedgerID(ctx)
-	if _, err := tx.Exec(ctx, "SELECT set_config('app.current_ledger_id', $1, true)", ledgerID); err != nil {
-		_ = tx.Rollback(context.WithoutCancel(ctx))
-		return nil, err
-	}
-	if actorID, ok := storage.ActorFromContext(ctx); ok {
-		if _, err := tx.Exec(ctx, "SELECT set_config('app.current_actor_id', $1, true)", actorID); err != nil {
-			if rollbackErr := tx.Rollback(context.WithoutCancel(ctx)); rollbackErr != nil && !errors.Is(rollbackErr, pgx.ErrTxClosed) {
-				return nil, errors.Join(err, fmt.Errorf("rollback actor context transaction: %w", rollbackErr))
-			}
-			return nil, err
-		}
 	}
 	if err := ensureLedgerRegistered(ctx, tx, companyID, ledgerID); err != nil {
 		_ = tx.Rollback(context.WithoutCancel(ctx))
@@ -248,6 +232,12 @@ func currentLedgerID(ctx context.Context) string {
 }
 
 func ensureLedgerRegistered(ctx context.Context, tx pgx.Tx, companyID uuid.UUID, ledgerID string) error {
+	// The migration backfills a primary registry row for every existing company,
+	// and CreateCompany creates that row in the company-creation transaction.
+	// Avoid an INSERT/unique-index round trip on every legacy primary-ledger UOW.
+	if ledgerID == storage.DefaultLedgerID {
+		return nil
+	}
 	tag, err := tx.Exec(ctx, `INSERT INTO company_ledgers(company_id,ledger_id,created_by)
 		SELECT $1,$2,COALESCE(NULLIF(current_setting('app.current_actor_id',true),''),'system')
 		FROM companies WHERE id=$1 ON CONFLICT DO NOTHING`, companyID, ledgerID)
@@ -256,9 +246,6 @@ func ensureLedgerRegistered(ctx context.Context, tx pgx.Tx, companyID uuid.UUID,
 	}
 	if tag.RowsAffected() == 0 {
 		return nil
-	}
-	if ledgerID == storage.DefaultLedgerID {
-		return nil // the primary ledger is the legacy company default
 	}
 	return appendAuditLogTx(ctx, tx, storage.AuditRecord{
 		CompanyID: publictypes.CompanyID(companyID), EntityType: "ledger", EntityID: ledgerID,

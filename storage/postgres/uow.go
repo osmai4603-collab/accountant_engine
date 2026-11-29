@@ -125,7 +125,7 @@ func (u *postgresUnitOfWork) acquireOrderedAdvisoryLock(ctx context.Context, tar
 	// A non-zero salt keeps Phase 8 identities separate from the Phase 7
 	// idempotency and audit advisory locks while staying stable across calls.
 	const phase8Salt int64 = 0x5048415345
-	if _, err := scope.tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, $2))`, target.Canonical(), phase8Salt); err != nil {
+	if _, err := scope.tx.Exec(ctx, `/* lock:ordered-uow */ SELECT pg_advisory_xact_lock(hashtextextended($1, $2))`, target.Canonical(), phase8Salt); err != nil {
 		return nil, translateTransactionError(err)
 	}
 	// Transaction-scoped advisory locks are released by commit/rollback. The
@@ -159,7 +159,7 @@ func (u *postgresUnitOfWork) acquireOrderedAdvisoryLocks(ctx context.Context, ta
 		if scope.companyID != uuid.UUID(target.CompanyID) {
 			return fmt.Errorf("%w: lock company %s does not match transaction company %s", storage.ErrScopeViolation, target.CompanyID, scope.companyID)
 		}
-		batch.Queue(`SELECT pg_advisory_xact_lock(hashtextextended($1, $2))`, target.Canonical(), phase8Salt)
+		batch.Queue(`/* lock:ordered-uow */ SELECT pg_advisory_xact_lock(hashtextextended($1, $2))`, target.Canonical(), phase8Salt)
 	}
 
 	results := u.tx.SendBatch(ctx, batch)

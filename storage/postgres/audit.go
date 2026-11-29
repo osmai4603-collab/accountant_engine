@@ -26,7 +26,7 @@ func (d *Driver) AppendAudit(ctx context.Context, record storage.AuditRecord) er
 // first, so the head is read only after the lock is held.
 func auditHeadTx(ctx context.Context, tx pgx.Tx, companyID publictypes.CompanyID) (uint64, string, error) {
 	batch := &pgx.Batch{}
-	batch.Queue(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, companyID.String())
+	batch.Queue(`/* lock:audit-chain */ SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, companyID.String())
 
 	var sequenceNumber uint64
 	var previousHash string
