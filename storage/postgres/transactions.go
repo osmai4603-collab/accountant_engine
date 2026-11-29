@@ -220,6 +220,15 @@ func (d *Driver) beginCompanyTxUnscoped(ctx context.Context, companyID uuid.UUID
 }
 
 func (d *Driver) WithCompanyTx(ctx context.Context, companyID uuid.UUID, fn func(pgx.Tx) error) (result error) {
+	started := time.Now()
+	// Joined scopes belong to an enclosing ExecuteWithOptions transaction, which
+	// already reports one postgres.unit_of_work observation.
+	defer func() {
+		if _, joined := ctx.Value(transactionContextKey{}).(transactionScope); joined {
+			return
+		}
+		d.Observer().ObserveStorageTx(ctx, "postgres.company_tx", time.Since(started), result)
+	}()
 	tx, err := d.beginCompanyTx(ctx, companyID)
 	if err != nil {
 		return err

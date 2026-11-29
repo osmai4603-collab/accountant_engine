@@ -21,18 +21,30 @@ func (d *Driver) AppendAudit(ctx context.Context, record storage.AuditRecord) er
 	})
 }
 
-func appendAuditLogTx(ctx context.Context, tx pgx.Tx, record storage.AuditRecord) error {
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, record.CompanyID.String()); err != nil {
-		return err
-	}
+// auditHeadTx acquires the per-company serialization lock and reads the
+// current hash-chain head through a single pgx pipeline. The lock is queued
+// first, so the head is read only after the lock is held.
+func auditHeadTx(ctx context.Context, tx pgx.Tx, companyID publictypes.CompanyID) (uint64, string, error) {
+	batch := &pgx.Batch{}
+	batch.Queue(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, companyID.String())
 
 	var sequenceNumber uint64
 	var previousHash string
-	err := tx.QueryRow(ctx, `SELECT COALESCE(MAX(sequence_number),0),
+	batch.Queue(`SELECT COALESCE(MAX(sequence_number),0),
 		COALESCE((SELECT current_log_hash FROM financial_audit_logs
 		 WHERE company_id=$1 ORDER BY sequence_number DESC LIMIT 1), $2)
 		FROM financial_audit_logs WHERE company_id=$1`,
-		uuid.UUID(record.CompanyID), genesisHash).Scan(&sequenceNumber, &previousHash)
+		uuid.UUID(companyID), genesisHash).QueryRow(func(row pgx.Row) error {
+		return row.Scan(&sequenceNumber, &previousHash)
+	})
+	if err := tx.SendBatch(ctx, batch).Close(); err != nil {
+		return 0, "", err
+	}
+	return sequenceNumber, previousHash, nil
+}
+
+func appendAuditLogTx(ctx context.Context, tx pgx.Tx, record storage.AuditRecord) error {
+	sequenceNumber, previousHash, err := auditHeadTx(ctx, tx, record.CompanyID)
 	if err != nil {
 		return err
 	}
@@ -82,16 +94,7 @@ func (d *Driver) AppendAuditLogAtomic(ctx context.Context, log publicgovernance.
 	}
 	var result publicgovernance.AuditLog
 	err := d.WithCompanyTx(ctx, uuid.UUID(log.CompanyID), func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, log.CompanyID.String()); err != nil {
-			return err
-		}
-		var sequenceNumber uint64
-		var previousHash string
-		err := tx.QueryRow(ctx, `SELECT COALESCE(MAX(sequence_number),0),
-			COALESCE((SELECT current_log_hash FROM financial_audit_logs
-			 WHERE company_id=$1 ORDER BY sequence_number DESC LIMIT 1), $2)
-			FROM financial_audit_logs WHERE company_id=$1`,
-			uuid.UUID(log.CompanyID), genesisHash).Scan(&sequenceNumber, &previousHash)
+		sequenceNumber, previousHash, err := auditHeadTx(ctx, tx, log.CompanyID)
 		if err != nil {
 			return err
 		}

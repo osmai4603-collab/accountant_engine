@@ -76,12 +76,11 @@ func prepareDrillEnvironment(t *testing.T, ctx context.Context) *drillEnvironmen
 	}
 	sourceAdmin.Close()
 
-	backupDir, err := os.MkdirTemp("/tmp/opencode", "p7-dr-")
+	backupDir, err := os.MkdirTemp(t.TempDir(), "p7-dr-")
 	if err != nil {
 		adminPool.Close()
 		t.Fatalf("create backup dir: %v", err)
 	}
-	t.Cleanup(func() { _ = os.RemoveAll(backupDir) })
 
 	env := &drillEnvironment{
 		ctx: ctx, baseDSN: base, sourceSchema: schema,

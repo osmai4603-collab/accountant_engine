@@ -1793,12 +1793,10 @@ func TestCoverageClosingEngineGeneration(t *testing.T) {
 	postedClosing.AdjustmentAuthorized = true
 	postedClosing.PeriodID = periods[12].ID.UUID()
 	fixture.repo.entries = append(fixture.repo.entries, postedClosing)
-	// Generated closing lines carry a zero-value AmountCurrency, and
-	// closingLinesMatch relies on Money.Equal (which requires a currency), so
-	// the legacy legacy-entry confirmation cannot match them byte-for-byte.
-	// The header checks still pass; the content check rejects the entry.
-	if err := engine.ConfirmFiscalYearClose(closedYear, postedClosing.ID); !errors.Is(err, ErrClosingMoveNotPosted) ||
-		!strings.Contains(err.Error(), "posted closing lines do not match any valid closing policy") {
+	// Generated closing lines carry zero-value currency aliases, so
+	// closingLinesMatch normalizes them before comparing economic content.
+	// The posted closing entry must now confirm successfully.
+	if err := engine.ConfirmFiscalYearClose(closedYear, postedClosing.ID); err != nil {
 		t.Fatalf("confirm close = %v", err)
 	}
 	invalidClosing := postedClosing

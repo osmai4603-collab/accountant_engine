@@ -23,10 +23,49 @@ type Driver struct {
 	observer publicapplication.Observer
 }
 
+// DriverOption configures the pgxpool used by a Driver at construction time.
+// Options are applied to a config produced by pgxpool.ParseConfig, so DSN
+// settings remain the source of truth and explicit options override them.
+type DriverOption func(*pgxpool.Config)
+
+// WithMaxConns sets the maximum number of open connections in the pool.
+func WithMaxConns(n int32) DriverOption {
+	return func(config *pgxpool.Config) { config.MaxConns = n }
+}
+
+// WithMinConns sets the minimum number of idle connections kept in the pool.
+func WithMinConns(n int32) DriverOption {
+	return func(config *pgxpool.Config) { config.MinConns = n }
+}
+
 // NewDriver connects to PostgreSQL, verifies connectivity, applies pending migrations,
 // seeds the currency registry, and returns a live Driver.
 func NewDriver(ctx context.Context, connectionString string) (*Driver, error) {
-	pool, err := pgxpool.New(ctx, connectionString)
+	return NewDriverWithOptions(ctx, connectionString)
+}
+
+// NewDriverWithOptions is NewDriver with explicit pgxpool tuning. It is an
+// additive constructor: NewDriver keeps its original signature for API
+// compatibility with existing embedders.
+func NewDriverWithOptions(ctx context.Context, connectionString string, opts ...DriverOption) (*Driver, error) {
+	config, err := pgxpool.ParseConfig(connectionString)
+	if err != nil {
+		return nil, err
+	}
+	// pgx v5 already defaults to cached prepared statements; pinning the mode
+	// keeps a DSN-level default_query_exec_mode override from silently
+	// disabling round-trip reductions in production.
+	config.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeCacheStatement
+	for _, opt := range opts {
+		if opt != nil {
+			opt(config)
+		}
+	}
+	if config.MaxConns < 0 || config.MinConns < 0 ||
+		(config.MaxConns > 0 && config.MinConns > config.MaxConns) {
+		return nil, errors.New("postgres: invalid pool connection limits")
+	}
+	pool, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {
 		return nil, err
 	}

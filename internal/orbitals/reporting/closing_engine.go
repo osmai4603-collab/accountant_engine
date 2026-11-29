@@ -975,9 +975,26 @@ func closingLinesMatch(actual, expected []posting.JournalEntryLine) bool {
 				continue
 			}
 			expectedLine.ID = actualLine.ID
+			// Generated closing lines carry only the debit/credit amounts;
+			// posting layers populate transaction/functional aliases and the
+			// deprecated fields. Those aliases are derived from the same
+			// amounts, so normalize them before comparing economic identity,
+			// just like the generated ID above. Money.Equal also rejects
+			// zero-valued currencies, which would otherwise make every
+			// generated line fail to match its posted counterpart.
 			expectedLine.Debit = actualLine.Debit
 			expectedLine.Credit = actualLine.Credit
-			if actualLine.Equal(expectedLine) {
+			expectedLine.TransactionAmount = actualLine.TransactionAmount
+			expectedLine.TransactionCurrency = actualLine.TransactionCurrency
+			expectedLine.ExchangeRate = actualLine.ExchangeRate
+			expectedLine.FunctionalDebit = actualLine.FunctionalDebit
+			expectedLine.FunctionalCredit = actualLine.FunctionalCredit
+			expectedLine.AmountCurrency = actualLine.AmountCurrency
+			expectedLine.Currency = actualLine.Currency
+			expectedLine.ForeignAmount = actualLine.ForeignAmount
+			left := normalizeClosingLineMoney(actualLine)
+			right := normalizeClosingLineMoney(expectedLine)
+			if left.Equal(right) {
 				matched[i] = true
 				found = true
 				break
@@ -988,6 +1005,45 @@ func closingLinesMatch(actual, expected []posting.JournalEntryLine) bool {
 		}
 	}
 	return true
+}
+
+// normalizeClosingLineMoney gives zero-value money aliases a concrete currency
+// so that Money.Equal (which rejects empty currencies) can compare generated
+// closing lines with their posted counterparts.
+func normalizeClosingLineMoney(line posting.JournalEntryLine) posting.JournalEntryLine {
+	currency := line.TransactionCurrency
+	if currency == "" {
+		currency = line.Debit.Currency()
+	}
+	if currency == "" {
+		currency = line.Credit.Currency()
+	}
+	if currency == "" {
+		return line
+	}
+	zero, err := financialtypes.Zero(currency)
+	if err != nil {
+		return line
+	}
+	if line.TransactionAmount.Currency() == "" {
+		line.TransactionAmount = zero
+	}
+	if line.FunctionalDebit.Currency() == "" {
+		line.FunctionalDebit = zero
+	}
+	if line.FunctionalCredit.Currency() == "" {
+		line.FunctionalCredit = zero
+	}
+	if line.AmountCurrency.Currency() == "" {
+		line.AmountCurrency = zero
+	}
+	if line.Debit.Currency() == "" {
+		line.Debit = zero
+	}
+	if line.Credit.Currency() == "" {
+		line.Credit = zero
+	}
+	return line
 }
 
 func FindFiscalPeriod(periods []masterdata.FiscalPeriod, number int) (masterdata.FiscalPeriod, bool) {
