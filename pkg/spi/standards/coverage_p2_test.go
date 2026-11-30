@@ -115,6 +115,30 @@ func TestCoverageProfileApplyConfig(t *testing.T) {
 	nilProfile.ApplyConfig(cfg) // must not panic
 }
 
+func TestStandardProfileConfigValidate(t *testing.T) {
+	valid := StandardProfileConfig{
+		Edition:       " 2026 ",
+		Amendments:    []string{" A1 ", "A2"},
+		EffectiveDate: " 2026-01-01 ",
+		Jurisdiction:  " US ",
+	}
+	if err := valid.Validate(); err != nil {
+		t.Fatalf("valid profile config: %v", err)
+	}
+
+	invalid := []StandardProfileConfig{
+		{},
+		{Edition: "2026", Amendments: []string{"A1"}, EffectiveDate: "2026/01/01", Jurisdiction: "US"},
+		{Edition: "Not configured", Amendments: []string{"A1"}, EffectiveDate: "2026-01-01", Jurisdiction: "US"},
+		{Edition: "2026", Amendments: []string{" "}, EffectiveDate: "2026-01-01", Jurisdiction: "US"},
+	}
+	for _, cfg := range invalid {
+		if err := cfg.Validate(); err == nil {
+			t.Errorf("invalid profile config accepted: %+v", cfg)
+		}
+	}
+}
+
 func TestCoverageProfileValidate(t *testing.T) {
 	base := coverageValidProfile()
 	if err := base.Validate(); err != nil {

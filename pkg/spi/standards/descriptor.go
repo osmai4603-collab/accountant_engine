@@ -100,6 +100,27 @@ func (p *StandardProfile) ApplyConfig(cfg StandardProfileConfig) {
 	}
 }
 
+// Validate checks a complete host-selected standard profile configuration.
+func (cfg StandardProfileConfig) Validate() error {
+	if strings.TrimSpace(cfg.Edition) == "" ||
+		strings.TrimSpace(cfg.EffectiveDate) == "" ||
+		strings.TrimSpace(cfg.Jurisdiction) == "" ||
+		len(cfg.Amendments) == 0 {
+		return fmt.Errorf("standards: profile config requires edition, amendments, effective date, and jurisdiction")
+	}
+	if _, err := time.Parse("2006-01-02", strings.TrimSpace(cfg.EffectiveDate)); err != nil {
+		return fmt.Errorf("standards: profile config effective date must use YYYY-MM-DD: %w", err)
+	}
+	values := append([]string{cfg.Edition, cfg.EffectiveDate, cfg.Jurisdiction}, cfg.Amendments...)
+	for _, value := range values {
+		value = strings.TrimSpace(value)
+		if value == "" || strings.Contains(strings.ToLower(value), "not configured") {
+			return fmt.Errorf("standards: profile config values must be non-empty and explicitly configured")
+		}
+	}
+	return nil
+}
+
 func (p StandardProfile) Validate() error {
 	if strings.TrimSpace(p.Standard) == "" ||
 		strings.TrimSpace(p.Edition) == "" ||

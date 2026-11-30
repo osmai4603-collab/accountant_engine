@@ -55,12 +55,13 @@ func CalculateCurrentTaxFull(in CurrentTaxFullInput) (CurrentTaxFullResult, erro
 		Add(in.TemporaryNetAdjustment)
 
 	taxableProfit := adjustedProfit
+	lossCarryforwardUsed := decimal.Zero
 	if taxableProfit.IsPositive() && in.TaxLossCarryforwardUsed.IsPositive() {
-		used := in.TaxLossCarryforwardUsed
-		if used.GreaterThan(taxableProfit) {
-			used = taxableProfit
+		lossCarryforwardUsed = in.TaxLossCarryforwardUsed
+		if lossCarryforwardUsed.GreaterThan(taxableProfit) {
+			lossCarryforwardUsed = taxableProfit
 		}
-		taxableProfit = taxableProfit.Sub(used)
+		taxableProfit = taxableProfit.Sub(lossCarryforwardUsed)
 	}
 	if taxableProfit.IsNegative() {
 		taxableProfit = decimal.Zero
@@ -81,7 +82,7 @@ func CalculateCurrentTaxFull(in CurrentTaxFullInput) (CurrentTaxFullResult, erro
 		TaxableProfit:       taxableProfit.Round(2),
 		GrossCurrentTax:     grossTax,
 		NetCurrentTax:       netTax.Round(2),
-		LossCarryforwardNet: in.TaxLossCarryforwardUsed,
+		LossCarryforwardNet: lossCarryforwardUsed.Round(2),
 		EffectiveTaxRate:    etr,
 		Currency:            in.Currency,
 		Jurisdiction:        in.Jurisdiction,

@@ -1,0 +1,4 @@
+ok  	github.com/osmai4603-collab/accounting_engine/modules/ias12	0.006s
+ok  	github.com/osmai4603-collab/accounting_engine/modules/ifrs15	0.008s
+ok  	github.com/osmai4603-collab/accounting_engine/modules/ifrs16	0.006s
+ok  	github.com/osmai4603-collab/accounting_engine/modules/ifrs9	0.005s

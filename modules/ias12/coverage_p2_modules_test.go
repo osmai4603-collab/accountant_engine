@@ -137,13 +137,14 @@ func TestP2IAS12EnterpriseBranchCoverage(t *testing.T) {
 	loss := base
 	loss.TaxLossCarryforwardUsed = decimal.NewFromInt(200)
 	res, err := CalculateCurrentTaxFull(loss)
-	if err != nil || !res.TaxableProfit.IsZero() {
+	if err != nil || !res.TaxableProfit.IsZero() ||
+		!res.LossCarryforwardNet.Equal(decimal.NewFromInt(100)) {
 		t.Fatalf("capped loss carryforward = %+v %v", res, err)
 	}
 	negativeProfit := base
 	negativeProfit.AccountingProfit = decimal.NewFromInt(-100)
 	res, err = CalculateCurrentTaxFull(negativeProfit)
-	if err != nil || !res.TaxableProfit.IsZero() {
+	if err != nil || !res.TaxableProfit.IsZero() || !res.LossCarryforwardNet.IsZero() {
 		t.Fatalf("negative profit = %+v %v", res, err)
 	}
 	credits := base

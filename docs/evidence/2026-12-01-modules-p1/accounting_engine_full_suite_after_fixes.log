@@ -1,0 +1,68 @@
+?   	github.com/osmai4603-collab/accounting_engine	[no test files]
+ok  	github.com/osmai4603-collab/accounting_engine/cmd/accounting-service	1.168s
+ok  	github.com/osmai4603-collab/accounting_engine/cmd/accounting-service/interceptors	0.049s
+?   	github.com/osmai4603-collab/accounting_engine/cmd/accounting-service/middleware	[no test files]
+ok  	github.com/osmai4603-collab/accounting_engine/cmd/agy	0.078s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/adapters/memory	0.443s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/adapters/postgres	154.605s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/apperrors	0.054s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/consolidation	0.128s
+?   	github.com/osmai4603-collab/accounting_engine/internal/events	[no test files]
+ok  	github.com/osmai4603-collab/accounting_engine/internal/governance	5.865s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/ias12	0.023s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/ifrs15	0.018s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/ifrs16	0.053s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/ifrs9	0.079s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/ifrsautomation	0.067s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/legacyengine	16.407s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/masterdata	0.013s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/observability	0.023s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/policy	0.080s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/portbridge	0.044s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/posting	0.617s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/ratelimit	0.005s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/reconciliation	0.028s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/reporting	0.088s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/reporting/taxonomy	0.010s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/sdkapplication	0.007s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/serviceauth	0.279s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/subledgers	0.020s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/subledgers/bank_parsers	0.018s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/types	0.016s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/valuation	0.017s
+ok  	github.com/osmai4603-collab/accounting_engine/modules	0.014s
+ok  	github.com/osmai4603-collab/accounting_engine/modules/ias12	0.007s
+ok  	github.com/osmai4603-collab/accounting_engine/modules/ifrs15	0.011s
+ok  	github.com/osmai4603-collab/accounting_engine/modules/ifrs16	0.008s
+ok  	github.com/osmai4603-collab/accounting_engine/modules/ifrs9	0.008s
+?   	github.com/osmai4603-collab/accounting_engine/pkg/api/v1/events	[no test files]
+?   	github.com/osmai4603-collab/accounting_engine/pkg/api/v1/ledger	[no test files]
+?   	github.com/osmai4603-collab/accounting_engine/pkg/api/v1/reporting	[no test files]
+?   	github.com/osmai4603-collab/accounting_engine/pkg/api/v1/subledger	[no test files]
+ok  	github.com/osmai4603-collab/accounting_engine/pkg/api/v1/types	0.011s
+ok  	github.com/osmai4603-collab/accounting_engine/pkg/sdk	4.999s
+ok  	github.com/osmai4603-collab/accounting_engine/pkg/sdk/templates	0.018s
+ok  	github.com/osmai4603-collab/accounting_engine/pkg/spi/application	0.006s
+?   	github.com/osmai4603-collab/accounting_engine/pkg/spi/events	[no test files]
+?   	github.com/osmai4603-collab/accounting_engine/pkg/spi/legacy	[no test files]
+?   	github.com/osmai4603-collab/accounting_engine/pkg/spi/masterdata	[no test files]
+ok  	github.com/osmai4603-collab/accounting_engine/pkg/spi/standards	0.005s
+ok  	github.com/osmai4603-collab/accounting_engine/pkg/spi/storage	0.008s
+?   	github.com/osmai4603-collab/accounting_engine/pkg/spi/subledger	[no test files]
+?   	github.com/osmai4603-collab/accounting_engine/proto/accounting/v1	[no test files]
+?   	github.com/osmai4603-collab/accounting_engine/scripts/apisnapshot	[no test files]
+?   	github.com/osmai4603-collab/accounting_engine/scripts/internalapi	[no test files]
+?   	github.com/osmai4603-collab/accounting_engine/scripts/postingenginegate	[no test files]
+?   	github.com/osmai4603-collab/accounting_engine/storage/masterdatacontract	[no test files]
+?   	github.com/osmai4603-collab/accounting_engine/storage/memory	[no test files]
+?   	github.com/osmai4603-collab/accounting_engine/storage/postgres	[no test files]
+ok  	github.com/osmai4603-collab/accounting_engine/test/acid	0.059s
+ok  	github.com/osmai4603-collab/accounting_engine/test/atomic	0.015s
+ok  	github.com/osmai4603-collab/accounting_engine/test/benchmark	0.022s [no tests to run]
+ok  	github.com/osmai4603-collab/accounting_engine/test/bootstrap	0.020s
+ok  	github.com/osmai4603-collab/accounting_engine/test/concurrency	0.070s
+ok  	github.com/osmai4603-collab/accounting_engine/test/contract_parity	6.610s
+ok  	github.com/osmai4603-collab/accounting_engine/test/dr	6.365s
+ok  	github.com/osmai4603-collab/accounting_engine/test/integration	0.023s
+?   	github.com/osmai4603-collab/accounting_engine/test/service_integration	[no test files]
+ok  	github.com/osmai4603-collab/accounting_engine/test/standards	0.012s

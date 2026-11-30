@@ -1,0 +1,5 @@
+?   	github.com/osmai4603-collab/accounting_engine/modules	[no test files]
+ok  	github.com/osmai4603-collab/accounting_engine/modules/ias12	0.018s
+ok  	github.com/osmai4603-collab/accounting_engine/modules/ifrs15	0.015s
+ok  	github.com/osmai4603-collab/accounting_engine/modules/ifrs16	0.022s
+ok  	github.com/osmai4603-collab/accounting_engine/modules/ifrs9	0.027s

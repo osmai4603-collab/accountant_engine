@@ -1,0 +1,99 @@
+?   	github.com/osmai4603-collab/accounting_engine	[no test files]
+ok  	github.com/osmai4603-collab/accounting_engine/cmd/accounting-service	0.408s
+ok  	github.com/osmai4603-collab/accounting_engine/cmd/accounting-service/interceptors	0.022s
+?   	github.com/osmai4603-collab/accounting_engine/cmd/accounting-service/middleware	[no test files]
+ok  	github.com/osmai4603-collab/accounting_engine/cmd/agy	0.060s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/adapters/memory	0.453s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/adapters/postgres	210.913s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/apperrors	0.025s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/consolidation	0.040s
+?   	github.com/osmai4603-collab/accounting_engine/internal/events	[no test files]
+ok  	github.com/osmai4603-collab/accounting_engine/internal/governance	2.027s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/ias12	0.017s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/ifrs15	0.039s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/ifrs16	0.060s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/ifrs9	0.079s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/ifrsautomation	0.128s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/legacyengine	11.210s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/masterdata	0.016s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/observability	0.021s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/policy	0.018s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/portbridge	0.046s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/posting	1.038s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/ratelimit	0.022s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/reconciliation	0.012s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/reporting	0.452s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/reporting/taxonomy	0.063s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/sdkapplication	0.022s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/serviceauth	0.635s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/subledgers	0.117s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/subledgers/bank_parsers	0.006s
+--- FAIL: FuzzMoneyFromStringNeverPanics (0.00s)
+    --- FAIL: FuzzMoneyFromStringNeverPanics/seed#6 (0.00s)
+panic: DEBUG newMoney too precise 999999999999999999999999999999999999 JPY [recovered, repanicked]
+
+goroutine 39 [running]:
+testing.tRunner.func1.2({0x5ea100, 0x1daec552eab0})
+	/usr/local/go/src/testing/testing.go:1974 +0x232
+testing.tRunner.func1()
+	/usr/local/go/src/testing/testing.go:1977 +0x349
+panic({0x5ea100?, 0x1daec552eab0?})
+	/usr/local/go/src/runtime/panic.go:860 +0x13a
+github.com/osmai4603-collab/accounting_engine/internal/types.newMoney({0x1daec5581840, 0x0}, {0x62fd58, 0x3})
+	/home/osm/StudioProjects/cashflow_system/accounting_engine/internal/types/money.go:64 +0xd4
+github.com/osmai4603-collab/accounting_engine/internal/types.NewMoneyFromString({0x63b695, 0x24}, {0x62fd58?, 0x5f2260?})
+	/home/osm/StudioProjects/cashflow_system/accounting_engine/internal/types/money.go:55 +0x7f
+github.com/osmai4603-collab/accounting_engine/internal/types.FuzzMoneyFromStringNeverPanics.func1(0x1daec5592d88, {0x63b695?, 0x0?}, {0x62fd58?, 0x0?})
+	/home/osm/StudioProjects/cashflow_system/accounting_engine/internal/types/money_fuzz_test.go:30 +0x57
+reflect.Value.call({0x5f2260?, 0x643470?, 0x13?}, {0x630337, 0x4}, {0x1daec5538420, 0x3, 0x4?})
+	/usr/local/go/src/reflect/value.go:586 +0xf0c
+reflect.Value.Call({0x5f2260?, 0x643470?, 0x50b700?}, {0x1daec5538420?, 0x62ece0?, 0x1daec55772c0?})
+	/usr/local/go/src/reflect/value.go:369 +0xb9
+testing.(*F).Fuzz.func1.1(0x1daec5592d88?)
+	/usr/local/go/src/testing/fuzz.go:341 +0x365
+testing.tRunner(0x1daec5592d88, 0x1daec557a630)
+	/usr/local/go/src/testing/testing.go:2036 +0xea
+created by testing.(*F).Fuzz.func1 in goroutine 32
+	/usr/local/go/src/testing/fuzz.go:328 +0x668
+FAIL	github.com/osmai4603-collab/accounting_engine/internal/types	0.023s
+ok  	github.com/osmai4603-collab/accounting_engine/internal/valuation	0.060s
+ok  	github.com/osmai4603-collab/accounting_engine/modules	0.011s
+ok  	github.com/osmai4603-collab/accounting_engine/modules/ias12	0.072s
+ok  	github.com/osmai4603-collab/accounting_engine/modules/ifrs15	0.039s
+ok  	github.com/osmai4603-collab/accounting_engine/modules/ifrs16	0.008s
+ok  	github.com/osmai4603-collab/accounting_engine/modules/ifrs9	0.020s
+?   	github.com/osmai4603-collab/accounting_engine/pkg/api/v1/events	[no test files]
+?   	github.com/osmai4603-collab/accounting_engine/pkg/api/v1/ledger	[no test files]
+?   	github.com/osmai4603-collab/accounting_engine/pkg/api/v1/reporting	[no test files]
+?   	github.com/osmai4603-collab/accounting_engine/pkg/api/v1/subledger	[no test files]
+ok  	github.com/osmai4603-collab/accounting_engine/pkg/api/v1/types	0.039s
+--- FAIL: TestPublicARAPIdempotentReplay (0.00s)
+    public_arap_idempotency_test.go:250: retried payment: memory: transaction callback panicked: DEBUG newMoney too precise 40.000000000000002 USD coef=4000000000000000200000000000000000 digits=34
+FAIL
+FAIL	github.com/osmai4603-collab/accounting_engine/pkg/sdk	5.710s
+ok  	github.com/osmai4603-collab/accounting_engine/pkg/sdk/templates	0.059s
+ok  	github.com/osmai4603-collab/accounting_engine/pkg/spi/application	0.024s
+?   	github.com/osmai4603-collab/accounting_engine/pkg/spi/events	[no test files]
+?   	github.com/osmai4603-collab/accounting_engine/pkg/spi/legacy	[no test files]
+?   	github.com/osmai4603-collab/accounting_engine/pkg/spi/masterdata	[no test files]
+ok  	github.com/osmai4603-collab/accounting_engine/pkg/spi/standards	0.024s
+ok  	github.com/osmai4603-collab/accounting_engine/pkg/spi/storage	0.021s
+?   	github.com/osmai4603-collab/accounting_engine/pkg/spi/subledger	[no test files]
+?   	github.com/osmai4603-collab/accounting_engine/proto/accounting/v1	[no test files]
+?   	github.com/osmai4603-collab/accounting_engine/scripts/apisnapshot	[no test files]
+?   	github.com/osmai4603-collab/accounting_engine/scripts/internalapi	[no test files]
+?   	github.com/osmai4603-collab/accounting_engine/scripts/postingenginegate	[no test files]
+?   	github.com/osmai4603-collab/accounting_engine/storage/masterdatacontract	[no test files]
+?   	github.com/osmai4603-collab/accounting_engine/storage/memory	[no test files]
+?   	github.com/osmai4603-collab/accounting_engine/storage/postgres	[no test files]
+ok  	github.com/osmai4603-collab/accounting_engine/test/acid	0.240s
+ok  	github.com/osmai4603-collab/accounting_engine/test/atomic	0.036s
+ok  	github.com/osmai4603-collab/accounting_engine/test/benchmark	0.024s [no tests to run]
+ok  	github.com/osmai4603-collab/accounting_engine/test/bootstrap	0.023s
+ok  	github.com/osmai4603-collab/accounting_engine/test/concurrency	0.080s
+ok  	github.com/osmai4603-collab/accounting_engine/test/contract_parity	11.894s
+ok  	github.com/osmai4603-collab/accounting_engine/test/dr	17.959s
+ok  	github.com/osmai4603-collab/accounting_engine/test/integration	0.047s
+?   	github.com/osmai4603-collab/accounting_engine/test/service_integration	[no test files]
+ok  	github.com/osmai4603-collab/accounting_engine/test/standards	0.013s
+FAIL
