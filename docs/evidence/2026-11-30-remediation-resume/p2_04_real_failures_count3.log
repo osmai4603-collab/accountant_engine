@@ -1,0 +1,18 @@
+=== RUN   TestP204RealPostgresLockTimeoutRollsBackAndRetryIsSafe
+--- PASS: TestP204RealPostgresLockTimeoutRollsBackAndRetryIsSafe (0.85s)
+=== RUN   TestP204RealPostgresConnectionTerminationIsRetrySafe
+    p2_04_postgres_real_failures_test.go:169: PostgreSQL backend 647465 was terminated during lock wait; same-key retry posted once
+--- PASS: TestP204RealPostgresConnectionTerminationIsRetrySafe (0.62s)
+=== RUN   TestP204RealPostgresLockTimeoutRollsBackAndRetryIsSafe
+--- PASS: TestP204RealPostgresLockTimeoutRollsBackAndRetryIsSafe (0.88s)
+=== RUN   TestP204RealPostgresConnectionTerminationIsRetrySafe
+    p2_04_postgres_real_failures_test.go:169: PostgreSQL backend 647519 was terminated during lock wait; same-key retry posted once
+--- PASS: TestP204RealPostgresConnectionTerminationIsRetrySafe (0.60s)
+=== RUN   TestP204RealPostgresLockTimeoutRollsBackAndRetryIsSafe
+--- PASS: TestP204RealPostgresLockTimeoutRollsBackAndRetryIsSafe (0.90s)
+=== RUN   TestP204RealPostgresConnectionTerminationIsRetrySafe
+    p2_04_postgres_real_failures_test.go:169: PostgreSQL backend 647536 was terminated during lock wait; same-key retry posted once
+--- PASS: TestP204RealPostgresConnectionTerminationIsRetrySafe (0.56s)
+PASS
+contract parity report not written: filtered test run
+ok  	github.com/osmai4603-collab/accounting_engine/test/contract_parity	4.417s

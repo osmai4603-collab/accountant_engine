@@ -1,0 +1,27 @@
+=== RUN   TestPublicConsumerJourney
+--- PASS: TestPublicConsumerJourney (0.00s)
+=== RUN   TestNoInternalImports
+--- PASS: TestNoInternalImports (0.00s)
+=== RUN   TestCoreLedgerHasNoIndustryDependencies
+--- PASS: TestCoreLedgerHasNoIndustryDependencies (0.00s)
+=== RUN   TestEnterpriseOrbitalAndLifecycleContracts
+--- PASS: TestEnterpriseOrbitalAndLifecycleContracts (0.00s)
+=== RUN   TestP7_IndustryConsumersUseCanonicalAccounting
+=== RUN   TestP7_IndustryConsumersUseCanonicalAccounting/commercial
+=== RUN   TestP7_IndustryConsumersUseCanonicalAccounting/agricultural
+=== RUN   TestP7_IndustryConsumersUseCanonicalAccounting/manufacturing
+--- PASS: TestP7_IndustryConsumersUseCanonicalAccounting (0.00s)
+    --- PASS: TestP7_IndustryConsumersUseCanonicalAccounting/commercial (0.00s)
+    --- PASS: TestP7_IndustryConsumersUseCanonicalAccounting/agricultural (0.00s)
+    --- PASS: TestP7_IndustryConsumersUseCanonicalAccounting/manufacturing (0.00s)
+=== RUN   TestExternalPortsAdapterJourney
+--- PASS: TestExternalPortsAdapterJourney (0.00s)
+=== RUN   TestExternalPostgresHostJourney
+    postgres_host_test.go:86: external host adapter=postgres version=postgres/production contract=storage.spi/v1 durability=true isolation=schema/database accountant_ext_1795998921046885021_1c790d88
+    postgres_host_test.go:173: retry conflict taxonomy=ErrConflict message="idempotency key was reused with a different payload: idempotency key already used with a different payload"
+    postgres_host_test.go:216: postgres host journey: post=56496da7-a412-4533-a4a2-cf546adeb06f reverse=5b9f384b-6a19-48cb-91bb-d20c295d9dd9 balanceAfterReverse=0
+--- PASS: TestExternalPostgresHostJourney (2.40s)
+=== RUN   Example_publicConsumerJourney
+--- PASS: Example_publicConsumerJourney (0.00s)
+PASS
+ok  	github.com/osmai4603-collab/accounting_engine/test/external_consumer	2.419s

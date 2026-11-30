@@ -23,6 +23,7 @@ type StorageAdapterHarness struct {
 	Ports        storage.Ports
 	MasterData   publicmasterdata.Store
 	Capabilities storage.AdapterCapabilities
+	PostgresPool *pgxpool.Pool // available only to PostgreSQL failure-injection tests
 	Cleanup      func()
 
 	// SemanticDifferences records intentional, documented behavioral
@@ -104,6 +105,7 @@ func NewPostgresStorageHarness(t *testing.T, f UnifiedFixture) *StorageAdapterHa
 		config.ConnConfig.RuntimeParams = make(map[string]string)
 	}
 	config.ConnConfig.RuntimeParams["search_path"] = schema + ",public"
+	config.ConnConfig.RuntimeParams["application_name"] = "acct_parity_" + strings.TrimPrefix(schemaName, "parity_")
 
 	testPool, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {
@@ -131,6 +133,7 @@ func NewPostgresStorageHarness(t *testing.T, f UnifiedFixture) *StorageAdapterHa
 		Ports:        adapter.Ports(),
 		MasterData:   mdStore,
 		Capabilities: adapter.Capabilities(),
+		PostgresPool: testPool,
 		Cleanup: func() {
 			adapter.Close()
 			testPool.Close()

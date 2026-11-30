@@ -1,0 +1,133 @@
+=== RUN   TestP2PostingSQLTrace
+    p2_instrumented_test.go:289: P2_TRACE={
+          "name": "current-traced",
+          "samples": 300,
+          "duration_ms": 2358,
+          "tps": 127.17359966008227,
+          "p50_ms": 114.195,
+          "p95_ms": 196.957,
+          "p99_ms": 322.325,
+          "sql_round_trips": 21300,
+          "sql_total_ms": 35776.916,
+          "round_trips_per_op": 71,
+          "sql_ms_per_op": 119.25638666666666,
+          "top_sql": [
+            {
+              "sql": "__batch__",
+              "count": 900,
+              "total_ms": 27009.244,
+              "avg_ms": 30.01027111111111
+            },
+            {
+              "sql": "commit",
+              "count": 4500,
+              "total_ms": 2789.022,
+              "avg_ms": 0.6197826666666667
+            },
+            {
+              "sql": "INSERT INTO account_moves( id, company_id, ledger_id, journal_id, period_id, entry_date, posting_date, entry_number, status, classification, reversed_move_id, entry ) VALUES($1, $2, $10, $3, $4, $5, NULL, $6, 'draft', $7...",
+              "count": 300,
+              "total_ms": 1424.626,
+              "avg_ms": 4.748753333333333
+            },
+            {
+              "sql": "INSERT INTO account_move_lines ( move_id, company_id, ledger_id, line_id, account_id, debit, credit, amount_currency, currency_id, transaction_amount_minor, transaction_currency, exchange_rate, functional_debit_minor, fu...",
+              "count": 300,
+              "total_ms": 732.9,
+              "avg_ms": 2.443
+            },
+            {
+              "sql": "SELECT set_config('app.current_company_id', $1, true), set_config('app.current_ledger_id', $2, true), set_config('app.current_actor_id', $3, true)",
+              "count": 4500,
+              "total_ms": 724.148,
+              "avg_ms": 0.16092177777777777
+            },
+            {
+              "sql": "begin",
+              "count": 4200,
+              "total_ms": 592.674,
+              "avg_ms": 0.14111285714285715
+            },
+            {
+              "sql": "UPDATE account_moves SET journal_id=$3,period_id=$4,entry_date=$5,posting_date=$6,entry_number=$7, status=$8,classification=$9,reversed_move_id=$10,entry=$11 WHERE id=$1 AND company_id=$2 AND status=$12 AND ledger_id=$13",
+              "count": 300,
+              "total_ms": 475.528,
+              "avg_ms": 1.5850933333333335
+            },
+            {
+              "sql": "INSERT INTO ledger_journal_sequences(company_id,ledger_id,journal_id,current_sequence) SELECT $1,$2,$3,1 WHERE EXISTS (SELECT 1 FROM journals WHERE company_id=$1 AND id=$3) ON CONFLICT(company_id,ledger_id,journal_id) DO...",
+              "count": 300,
+              "total_ms": 268.116,
+              "avg_ms": 0.89372
+            },
+            {
+              "sql": "SELECT company_id, policy_id, policy_kind, version, effective_from, effective_to, created_by, approved_by, created_at, payload FROM accounting_policy_versions WHERE company_id = $1 AND policy_kind = $2 ORDER BY effective...",
+              "count": 600,
+              "total_ms": 186.4,
+              "avg_ms": 0.3106666666666667
+            },
+            {
+              "sql": "UPDATE posting_idempotency SET status=$1, entry_id=$2, response=$3, updated_at=$4 WHERE company_id=$5 AND ledger_id=$6 AND idempotency_key=$7 AND ($8='' OR scope=$8) AND ($9='' OR payload_hash=$9)",
+              "count": 300,
+              "total_ms": 170.725,
+              "avg_ms": 0.5690833333333333
+            },
+            {
+              "sql": "DELETE FROM account_move_lines WHERE move_id=$1 AND ledger_id=$2",
+              "count": 300,
+              "total_ms": 158.219,
+              "avg_ms": 0.5273966666666666
+            },
+            {
+              "sql": "SELECT name, code, account_type, normal_balance, currency_id, parent_id, is_reconcilable, is_control_account, is_contra_account, is_active, requires_cost_center, is_monetary, is_cash_equivalent, is_non_cash_adjustment, c...",
+              "count": 600,
+              "total_ms": 150.591,
+              "avg_ms": 0.250985
+            },
+            {
+              "sql": "INSERT INTO financial_audit_logs( company_id, entity_type, entity_id, action, actor_id, reason, correlation_id, payload_after, timestamp, previous_log_hash, current_log_hash, sequence_number ) VALUES($1,$2,$3,$4,$5,$6,$7...",
+              "count": 300,
+              "total_ms": 148.792,
+              "avg_ms": 0.4959733333333333
+            },
+            {
+              "sql": "SELECT id, company_id, code, name, account_type, normal_balance, currency_id, parent_id, is_reconcilable, is_control_account, is_contra_account, is_active, requires_cost_center, is_monetary, is_cash_equivalent, is_non_ca...",
+              "count": 600,
+              "total_ms": 139.968,
+              "avg_ms": 0.23328
+            },
+            {
+              "sql": "SELECT id, code, legal_name, functional_currency, presentation_currency, is_active FROM companies WHERE id=$1",
+              "count": 600,
+              "total_ms": 128.477,
+              "avg_ms": 0.21412833333333334
+            }
+          ],
+          "lock_sample_interval_ms": 10,
+          "lock_samples": 235,
+          "lock_sample_errors": 0,
+          "lock_wait_observations": 2662,
+          "max_concurrent_lock_waiters": 14,
+          "lock_waits": [
+            {
+              "wait_event": "advisory",
+              "count": 2649,
+              "query": "/* lock:ordered-uow */ SELECT pg_advisory_xact_lock(hashtextextended($1, $2))"
+            },
+            {
+              "wait_event": "transactionid",
+              "count": 13,
+              "query": "INSERT INTO ledger_journal_sequences(company_id,ledger_id,journal_id,current_sequence)\n\t\tSELECT $1,$2,$3,1 WHERE EXISTS (SELECT 1 FROM journals WHERE company_id"
+            }
+          ],
+          "deadlocks": 0,
+          "temp_files": 0,
+          "temp_bytes": 0,
+          "explain_plans": [
+            "Index Scan using uq_account_moves_company_ledger_id on account_moves  (cost=8.58..16.61 rows=1 width=32) (actual time=1.005..1.007 rows=1.00 loops=1)\n  Index Cond: ((company_id = 'dad0985d-1891-45ac-b6dc-f3f4ee9bf042'::uuid) AND ((ledger_id)::text = 'primary'::text) AND (id = (InitPlan 1).col1))\n  Index Searches: 1\n  Buffers: shared hit=393\n  InitPlan 1\n    -\u003e  Limit  (cost=8.30..8.31 rows=1 width=24) (actual time=0.988..0.989 rows=1.00 loops=1)\n          Buffers: shared hit=390\n          -\u003e  Sort  (cost=8.30..8.31 rows=1 width=24) (actual time=0.988..0.988 rows=1.00 loops=1)\n                Sort Key: account_moves_1.created_at DESC\n                Sort Method: top-N heapsort  Memory: 25kB\n                Buffers: shared hit=390\n                -\u003e  Index Scan using uq_account_moves_company_ledger_id on account_moves account_moves_1  (cost=0.27..8.29 rows=1 width=24) (actual time=0.028..0.925 rows=320.00 loops=1)\n                      Index Cond: ((company_id = 'dad0985d-1891-45ac-b6dc-f3f4ee9bf042'::uuid) AND ((ledger_id)::text = 'primary'::text))\n                      Filter: ((status)::text = ANY ('{posted,reversed}'::text[]))\n                      Index Searches: 1\n                      Buffers: shared hit=390\nPlanning:\n  Buffers: shared hit=14\nPlanning Time: 0.255 ms\nExecution Time: 1.025 ms",
+            "Index Scan using uq_posting_idempotency_company_operation_key on posting_idempotency  (cost=0.27..8.29 rows=1 width=98) (actual time=0.016..0.016 rows=0.00 loops=1)\n  Index Cond: ((company_id = 'dad0985d-1891-45ac-b6dc-f3f4ee9bf042'::uuid) AND ((ledger_id)::text = 'primary'::text) AND ((idempotency_key)::text = 'p2-trace-plan'::text))\n  Index Searches: 2\n  Buffers: shared hit=4\nPlanning Time: 0.053 ms\nExecution Time: 0.024 ms"
+          ]
+        }
+--- PASS: TestP2PostingSQLTrace (3.55s)
+PASS
+ok  	github.com/osmai4603-collab/accounting_engine/test/benchmark	3.559s

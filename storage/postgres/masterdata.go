@@ -196,6 +196,36 @@ const accountSelect = `SELECT id, company_id, code, name, account_type, normal_b
 	cash_flow_activity, sub_classification, ifrs_category, display_order
 	FROM accounts`
 
+func getAccountTx(ctx context.Context, tx pgx.Tx, companyID types.CompanyID, accountID types.AccountID) (masterdata.Account, error) {
+	var account masterdata.Account
+	var aID, cID uuid.UUID
+	var parentID *uuid.UUID
+	var aType, nBal string
+	err := tx.QueryRow(ctx, accountSelect+" WHERE company_id=$1 AND id=$2",
+		uuid.UUID(companyID), uuid.UUID(accountID)).Scan(
+		&aID, &cID, &account.Code, &account.Name, &aType, &nBal,
+		&account.Currency, &parentID, &account.IsReconcilable, &account.IsControlAccount,
+		&account.IsContraAccount, &account.IsActive, &account.RequiresCostCenter,
+		&account.IsMonetary, &account.IsCashEquivalent, &account.IsNonCashAdjustment, &account.CashFlowActivity,
+		&account.SubClassification, &account.IFRSCategory, &account.DisplayOrder,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return masterdata.Account{}, masterdata.ErrAccountNotFound
+	}
+	if err != nil {
+		return masterdata.Account{}, err
+	}
+	account.ID = types.AccountID(aID)
+	account.CompanyID = types.CompanyID(cID)
+	account.Type = masterdata.AccountType(aType)
+	account.NormalBalance = masterdata.NormalBalance(nBal)
+	if parentID != nil {
+		pid := types.AccountID(*parentID)
+		account.ParentID = &pid
+	}
+	return account, nil
+}
+
 func (d *Driver) CreateAccount(ctx context.Context, account masterdata.Account) error {
 	if account.ID == (types.AccountID{}) || strings.TrimSpace(account.Code) == "" || strings.TrimSpace(account.Name) == "" {
 		return masterdata.ErrInvalidAccount
@@ -243,32 +273,9 @@ func (d *Driver) CreateAccount(ctx context.Context, account masterdata.Account) 
 func (d *Driver) GetAccount(ctx context.Context, companyID types.CompanyID, accountID types.AccountID) (masterdata.Account, error) {
 	var account masterdata.Account
 	err := d.WithCompanyTx(ctx, uuid.UUID(companyID), func(tx pgx.Tx) error {
-		var aID, cID uuid.UUID
-		var parentID *uuid.UUID
-		var aType, nBal string
-		err := tx.QueryRow(ctx, accountSelect+" WHERE company_id=$1 AND id=$2",
-			uuid.UUID(companyID), uuid.UUID(accountID)).Scan(
-			&aID, &cID, &account.Code, &account.Name, &aType, &nBal,
-			&account.Currency, &parentID, &account.IsReconcilable, &account.IsControlAccount,
-			&account.IsContraAccount, &account.IsActive, &account.RequiresCostCenter,
-			&account.IsMonetary, &account.IsCashEquivalent, &account.IsNonCashAdjustment, &account.CashFlowActivity,
-			&account.SubClassification, &account.IFRSCategory, &account.DisplayOrder,
-		)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return masterdata.ErrAccountNotFound
-		}
-		if err != nil {
-			return err
-		}
-		account.ID = types.AccountID(aID)
-		account.CompanyID = types.CompanyID(cID)
-		account.Type = masterdata.AccountType(aType)
-		account.NormalBalance = masterdata.NormalBalance(nBal)
-		if parentID != nil {
-			pid := types.AccountID(*parentID)
-			account.ParentID = &pid
-		}
-		return nil
+		var err error
+		account, err = getAccountTx(ctx, tx, companyID, accountID)
+		return err
 	})
 	return account, err
 }
@@ -619,7 +626,10 @@ func (d *Driver) GetAccountAsOf(ctx context.Context, companyID types.CompanyID, 
 			&account.IFRSCategory, &account.DisplayOrder, &from, &toDate)
 		if errors.Is(err, pgx.ErrNoRows) {
 			// No stored version: preserve the pre-versioning read path.
-			base, getErr := d.GetAccount(ctx, companyID, accountID)
+			// Reuse this transaction instead of opening a second UOW for the
+			// fallback account read. The transaction already has tenant RLS
+			// settings applied, so this is semantically the same scoped lookup.
+			base, getErr := getAccountTx(ctx, tx, companyID, accountID)
 			if getErr != nil {
 				return getErr
 			}

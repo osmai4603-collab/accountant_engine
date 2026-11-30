@@ -3,6 +3,7 @@ package benchmark
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -15,7 +16,10 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/osmai4603-collab/accounting_engine/pkg/api/v1/journal"
+	"github.com/osmai4603-collab/accounting_engine/pkg/api/v1/types"
 	"github.com/osmai4603-collab/accounting_engine/pkg/sdk"
+	publicmasterdata "github.com/osmai4603-collab/accounting_engine/pkg/spi/masterdata"
 	"github.com/osmai4603-collab/accounting_engine/storage/postgres"
 	parity "github.com/osmai4603-collab/accounting_engine/test/contract_parity"
 )
@@ -135,6 +139,19 @@ func newTracedPostgresBench(tb testing.TB, tracer *sqlTrace) *benchHarness {
 }
 
 func measurePosting(tb testing.TB, h *benchHarness, tracer *sqlTrace, workers, ops int, name string) p2Measure {
+	return measurePostingWithFactory(tb, h, tracer, workers, ops, name, func(int) journal.JournalEntry {
+		return h.newEntry(tb)
+	})
+}
+
+func measurePostingWithFactory(
+	tb testing.TB,
+	h *benchHarness,
+	tracer *sqlTrace,
+	workers, ops int,
+	name string,
+	entryForWorker func(worker int) journal.JournalEntry,
+) p2Measure {
 	tb.Helper()
 	var next atomic.Int64
 	errCh := make(chan error, workers)
@@ -143,6 +160,7 @@ func measurePosting(tb testing.TB, h *benchHarness, tracer *sqlTrace, workers, o
 	start := time.Now()
 	var wg sync.WaitGroup
 	for w := 0; w < workers; w++ {
+		worker := w
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -152,7 +170,7 @@ func measurePosting(tb testing.TB, h *benchHarness, tracer *sqlTrace, workers, o
 					return
 				}
 				t0 := time.Now()
-				entry := h.newEntry(tb)
+				entry := entryForWorker(worker)
 				if _, err := h.engine.Ledger().PostEntry(h.postCtx(), entry); err != nil {
 					errCh <- err
 					return
@@ -181,6 +199,75 @@ func measurePosting(tb testing.TB, h *benchHarness, tracer *sqlTrace, workers, o
 		top = top[:15]
 	}
 	return p2Measure{Name: name, Samples: len(latencies), DurationMS: float64(dur.Milliseconds()), TPS: float64(len(latencies)) / dur.Seconds(), P50MS: percentile(latencies, .50), P95MS: percentile(latencies, .95), P99MS: percentile(latencies, .99), SQLRoundTrips: count, SQLTotalMS: float64(total.Microseconds()) / 1000, RTPPerOp: float64(count) / float64(max1(int64(len(latencies)))), SQLMSPerOp: float64(total.Microseconds()) / 1000 / float64(max1(int64(len(latencies)))), TopSQL: top}
+}
+
+// TestP2PostingAccountDistributionProfile holds the company, journal, posting
+// volume and worker count constant while comparing shared accounts with
+// per-worker account pairs. It is diagnostic only; it does not redefine the
+// release workload or certify an SLO.
+func TestP2PostingAccountDistributionProfile(t *testing.T) {
+	if os.Getenv("POSTGRES_URL") == "" {
+		t.Skip("requires POSTGRES_URL")
+	}
+	workers := envInt("POSTING_SLO_WORKERS", 16)
+	ops := envInt("POSTING_SLO_OPS", 300)
+	tracer := newSQLTrace()
+	h := newTracedPostgresBench(t, tracer)
+	defer h.cleanup()
+
+	masterData := postgres.NewWithPool(h.pool).MasterDataStore()
+	pairs := make([][2]types.AccountID, workers)
+	for worker := range workers {
+		cashID := types.NewAccountID()
+		revenueID := types.NewAccountID()
+		for _, account := range []publicmasterdata.Account{
+			{ID: cashID, CompanyID: h.fixture.Company.ID, Code: fmt.Sprintf("P2C%03d", worker), Name: "P2 profile cash", Type: publicmasterdata.AccountTypeAsset, NormalBalance: publicmasterdata.NormalBalanceDebit, Currency: "USD", IsActive: true},
+			{ID: revenueID, CompanyID: h.fixture.Company.ID, Code: fmt.Sprintf("P2R%03d", worker), Name: "P2 profile revenue", Type: publicmasterdata.AccountTypeIncome, NormalBalance: publicmasterdata.NormalBalanceCredit, Currency: "USD", IsActive: true},
+		} {
+			if err := masterData.CreateAccount(context.Background(), account); err != nil {
+				t.Fatalf("create worker %d account %s: %v", worker, account.Code, err)
+			}
+		}
+		pairs[worker] = [2]types.AccountID{cashID, revenueID}
+	}
+
+	for range 20 {
+		h.post(t)
+	}
+	tracer.reset()
+	shared := measurePostingWithFactory(t, h, tracer, workers, ops, "shared-accounts", func(int) journal.JournalEntry {
+		return h.newEntry(t)
+	})
+	tracer.reset()
+	distributed := measurePostingWithFactory(t, h, tracer, workers, ops, "per-worker-accounts", func(worker int) journal.JournalEntry {
+		entry := h.newEntry(t)
+		entry.Lines[0].AccountID = pairs[worker][0]
+		entry.Lines[1].AccountID = pairs[worker][1]
+		return entry
+	})
+
+	result := struct {
+		PostgreSQL  string    `json:"postgresql_server_version"`
+		Workers     int       `json:"workers"`
+		Operations  int       `json:"operations_per_scenario"`
+		Shared      p2Measure `json:"shared_accounts"`
+		Distributed p2Measure `json:"per_worker_accounts"`
+	}{Workers: workers, Operations: ops, Shared: shared, Distributed: distributed}
+	if err := h.pool.QueryRow(context.Background(), `SHOW server_version`).Scan(&result.PostgreSQL); err != nil {
+		t.Fatalf("read PostgreSQL version: %v", err)
+	}
+	payload, err := json.MarshalIndent(result, "", "  ")
+	if err != nil {
+		t.Fatalf("encode account distribution result: %v", err)
+	}
+	t.Logf("P2_ACCOUNT_DISTRIBUTION=%s", string(payload))
+	out := filepath.Join("..", "..", "docs", "evidence", "2026-11-30-remediation-resume", "posting_account_distribution_640157.json")
+	if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
+		t.Fatalf("create account distribution evidence directory: %v", err)
+	}
+	if err := os.WriteFile(out, append(payload, '\n'), 0o644); err != nil {
+		t.Fatalf("write account distribution evidence: %v", err)
+	}
 }
 
 func max1(v int64) int64 {

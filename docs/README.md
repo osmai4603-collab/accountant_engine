@@ -14,7 +14,6 @@
 | ~~[`plans/`](./plans/)~~ | ~~الخطط التنفيذية النشطة، خط الأساس، وسجل الفجوات.~~ *(حُذف؛ أُزيلت الروابط الحية إلى الملفات المحذوفة واستُبدلت بنصوص مشطوبة، مع الإحالة إلى التقارير البديلة)* |
 | [`analysis/`](./analysis/) | تحليل التضاربات والفجوات التوثيقية؛ [التقرير الحالي](./analysis/DOCS_CONFLICT_ANALYSIS.md) (وثيقة تحليلية وليست قرار اعتماد). |
 | [`reports/`](./reports/) | تقارير التحقق النهائي، [قرار الاعتماد النهائي (`GO` — `v2.0.0`)](./reports/KERNEL_RELEASE_DECISION_FINAL.md)، التكافؤ، العزل، وحقن الأعطال. |
-| [`operations/runbooks/`](./operations/runbooks/) | أدلة التشغيل والتعافي من الكوارث والتراجع عن الإصدار. |
+| [`operations/`](./operations/) | [مواصفة بيئة الهدف الإنتاجية](./operations/PRODUCTION_TARGET_SPECIFICATION.md) وسجلات التشغيل و[أدلة التشغيل والتعافي والتراجع](./operations/runbooks/). |
 | [`references/`](./references/) | المرجعية المنهجية لصياغة المواصفات (`NORMATIVE_SPECIFICATION_METHODOLOGY.md`). |
 | [`api/`](./api/) | لقطة السطح العام للواجهة (`v1.snapshot`) المستخدمة في فحص توافق الـ API. |
-

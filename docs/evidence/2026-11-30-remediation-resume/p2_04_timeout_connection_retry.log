@@ -1,0 +1,15 @@
+=== RUN   TestP204TimeoutBeforeCommitRollsBackAndRetryIsSafe
+=== RUN   TestP204TimeoutBeforeCommitRollsBackAndRetryIsSafe/memory/P204TimeoutBeforeCommitRetry
+=== RUN   TestP204TimeoutBeforeCommitRollsBackAndRetryIsSafe/postgres/P204TimeoutBeforeCommitRetry
+--- PASS: TestP204TimeoutBeforeCommitRollsBackAndRetryIsSafe (0.47s)
+    --- PASS: TestP204TimeoutBeforeCommitRollsBackAndRetryIsSafe/memory/P204TimeoutBeforeCommitRetry (0.00s)
+    --- PASS: TestP204TimeoutBeforeCommitRollsBackAndRetryIsSafe/postgres/P204TimeoutBeforeCommitRetry (0.47s)
+=== RUN   TestP204ConnectionLossAfterCommitIsResolvedByIdempotency
+=== RUN   TestP204ConnectionLossAfterCommitIsResolvedByIdempotency/memory/P204ConnectionLossReplay
+=== RUN   TestP204ConnectionLossAfterCommitIsResolvedByIdempotency/postgres/P204ConnectionLossReplay
+--- PASS: TestP204ConnectionLossAfterCommitIsResolvedByIdempotency (0.46s)
+    --- PASS: TestP204ConnectionLossAfterCommitIsResolvedByIdempotency/memory/P204ConnectionLossReplay (0.00s)
+    --- PASS: TestP204ConnectionLossAfterCommitIsResolvedByIdempotency/postgres/P204ConnectionLossReplay (0.46s)
+PASS
+contract parity report not written: filtered test run
+ok  	github.com/osmai4603-collab/accounting_engine/test/contract_parity	0.938s

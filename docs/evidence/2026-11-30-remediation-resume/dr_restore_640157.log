@@ -1,0 +1,31 @@
+=== RUN   TestDRDrill_FullRecovery
+    dr_drill_test.go:101: source snapshot: {PostedMoves:3 MoveLines:6 AuditRecords:3 MoveChecksum:63effde7b64e16fb8bd9c354d9a941e54aa2e0a3c822d9c3d45d81c748541c0d}
+=== RUN   TestDRDrill_FullRecovery/01_backup_pg_dump
+    dr_drill_test.go:126: pg_dump: 291861 bytes in 348ms
+=== RUN   TestDRDrill_FullRecovery/02_restore_pg_restore
+=== RUN   TestDRDrill_FullRecovery/03_schema_health
+    dr_drill_test.go:178: restored snapshot matches source: {PostedMoves:3 MoveLines:6 AuditRecords:3 MoveChecksum:63effde7b64e16fb8bd9c354d9a941e54aa2e0a3c822d9c3d45d81c748541c0d}
+=== RUN   TestDRDrill_FullRecovery/04_double_entry_balance
+    dr_drill_test.go:206: verified 3 balanced moves
+=== RUN   TestDRDrill_FullRecovery/05_audit_chain
+    dr_drill_test.go:210: restored external checkpoint matched: sequence=3 hash=fb4e4e9b08517fae0d8c2c07d783866c10bb04bab70ec1ffc590eee36585b43d
+    dr_drill_test.go:210: verified 3 audit-chain records for company 763ae4a7-f044-46e0-bbf5-94d7e3e34b49
+=== RUN   TestDRDrill_FullRecovery/06_idempotent_replay
+    dr_drill_test.go:262: idempotency replay produced no duplicate posting
+=== RUN   TestDRDrill_FullRecovery/06_idempotent_replay/resume_posting
+    dr_drill_test.go:270: engine resumed posting successfully on restored database
+=== RUN   TestDRDrill_FullRecovery/07_sequence_continuity
+    dr_drill_test.go:297: verified 4 contiguous sequences
+=== NAME  TestDRDrill_FullRecovery
+    dr_drill_test.go:301: DR metrics: backup_duration=348ms backup_bytes=291861 restore_duration=1.045s rto_restore_to_verified=1.107s rpo=0
+--- PASS: TestDRDrill_FullRecovery (2.72s)
+    --- PASS: TestDRDrill_FullRecovery/01_backup_pg_dump (0.35s)
+    --- PASS: TestDRDrill_FullRecovery/02_restore_pg_restore (1.21s)
+    --- PASS: TestDRDrill_FullRecovery/03_schema_health (0.02s)
+    --- PASS: TestDRDrill_FullRecovery/04_double_entry_balance (0.00s)
+    --- PASS: TestDRDrill_FullRecovery/05_audit_chain (0.00s)
+    --- PASS: TestDRDrill_FullRecovery/06_idempotent_replay (0.04s)
+        --- PASS: TestDRDrill_FullRecovery/06_idempotent_replay/resume_posting (0.04s)
+    --- PASS: TestDRDrill_FullRecovery/07_sequence_continuity (0.00s)
+PASS
+ok  	github.com/osmai4603-collab/accounting_engine/test/dr	2.734s
