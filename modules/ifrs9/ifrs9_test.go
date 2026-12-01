@@ -115,9 +115,13 @@ func testAsOf() time.Time {
 }
 
 func validHostClassification(category MeasurementCategory) HostClassification {
+	evidenceDate := time.Date(2026, 10, 31, 0, 0, 0, 0, time.UTC)
 	return HostClassification{
-		MeasurementCategory: category, BusinessModelReference: "host-bm-assessment",
-		SPPIAssessmentReference: "host-sppi-assessment",
+		MeasurementCategory:    category,
+		BusinessModelReference: "host-bm-assessment", BusinessModelSource: "approved business-model memo",
+		BusinessModelEffectiveDate: evidenceDate,
+		SPPIAssessmentReference:    "host-sppi-assessment", SPPIAssessmentSource: "contractual-cash-flow review",
+		SPPIAssessmentEffectiveDate: evidenceDate, ClassificationEffectiveDate: evidenceDate,
 	}
 }
 
@@ -187,6 +191,21 @@ func TestHostClassificationCategories(t *testing.T) {
 		if err := classification.Validate(); !errors.Is(err, ErrInvalidClassification) {
 			t.Fatalf("classification %+v error = %v, want ErrInvalidClassification", classification, err)
 		}
+	}
+	reclassification := validHostClassification(AmortisedCost)
+	reclassification.MeasurementCategory = FVOCI
+	reclassification.Reclassification = &ReclassificationEvidence{
+		PreviousCategory: AmortisedCost, NewCategory: FVOCI,
+		EffectiveDate:    time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC),
+		AssessmentSource: "documented business-model change", EvidenceReference: "reclassification-2026-11",
+		Reason: "The monitored portfolio management objective changed.",
+	}
+	reclassification.ClassificationEffectiveDate = reclassification.Reclassification.EffectiveDate
+	if err := reclassification.ValidateAt(testAsOf()); err != nil {
+		t.Fatalf("valid host-evidenced reclassification rejected: %v", err)
+	}
+	if err := reclassification.ValidateAt(time.Date(2026, 10, 31, 0, 0, 0, 0, time.UTC)); !errors.Is(err, ErrInvalidClassification) {
+		t.Fatalf("future reclassification should be rejected at earlier measurement date: %v", err)
 	}
 }
 
@@ -671,9 +690,19 @@ func TestMeasureSubsequentPeriodRequiresHostAssessmentAndRejectsFVTPLAllowance(t
 		ExistingLossAllowance: measurementMoney(t, "0"), PrincipalRepayments: measurementMoney(t, "0"),
 		EffectiveInterestRate: decimal.Zero, Period: 24 * time.Hour,
 	}
-	base.Classification.SPPIAssessmentReference = " "
+	base.Classification.SPPIAssessmentSource = " "
 	if _, err := MeasureSubsequentPeriod(base); !errors.Is(err, ErrInvalidMeasurement) {
 		t.Fatalf("missing host evidence error = %v, want ErrInvalidMeasurement", err)
+	}
+	base = MeasurementInput{
+		InstrumentID: uuid.New(), AsOf: testAsOf(), Classification: validHostClassification(AmortisedCost),
+		Stage: Stage1, OpeningGrossCarrying: measurementMoney(t, "100"),
+		ExistingLossAllowance: measurementMoney(t, "0"), PrincipalRepayments: measurementMoney(t, "0"),
+		EffectiveInterestRate: decimal.Zero, Period: 24 * time.Hour,
+	}
+	base.Classification.ClassificationEffectiveDate = testAsOf().AddDate(0, 0, 1)
+	if _, err := MeasureSubsequentPeriod(base); !errors.Is(err, ErrInvalidMeasurement) {
+		t.Fatalf("future classification evidence error = %v, want ErrInvalidMeasurement", err)
 	}
 	base.Classification = validHostClassification(FVTPL)
 	base.OpeningCarryingAmount = measurementMoney(t, "100")
@@ -878,11 +907,13 @@ func versionedGoldenInput(t *testing.T) VersionedECLInput {
 		t.Fatal(err)
 	}
 	return VersionedECLInput{
-		EvaluationDate: time.Date(2026, 11, 10, 0, 0, 0, 0, time.UTC),
-		ModelVersion:   "credit-risk-v1.2",
-		SourceDataID:   "portfolio-close-2026-11-10",
-		SourceDataHash: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-		DiscountMethod: DiscountMethodEIRSingleExpectedLossDate,
+		EvaluationDate:      time.Date(2026, 11, 10, 0, 0, 0, 0, time.UTC),
+		ModelVersion:        "credit-risk-v1.2",
+		SourceDataID:        "portfolio-close-2026-11-10",
+		SourceDataHash:      "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		SourceDataAsOf:      time.Date(2026, 11, 10, 0, 0, 0, 0, time.UTC),
+		SourceDataExpiresAt: time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC),
+		DiscountMethod:      DiscountMethodEIRSingleExpectedLossDate,
 		Assumptions: []NamedAssumption{
 			{Name: "stage1_horizon", Value: "12 months"},
 			{Name: "stage2_backstop_days", Value: "30"},
@@ -898,7 +929,11 @@ func versionedGoldenInput(t *testing.T) VersionedECLInput {
 				LedgerBalance: firstBalance, UndrawnCommitments: firstCommitments,
 				ExistingAllowance: firstAllowance,
 				Classification: HostClassification{
-					MeasurementCategory: AmortisedCost, BusinessModelReference: "bm-1", SPPIAssessmentReference: "sppi-1",
+					MeasurementCategory: AmortisedCost, BusinessModelReference: "bm-1", BusinessModelSource: "portfolio policy",
+					BusinessModelEffectiveDate: time.Date(2026, 10, 31, 0, 0, 0, 0, time.UTC),
+					SPPIAssessmentReference:    "sppi-1", SPPIAssessmentSource: "cash flow review",
+					SPPIAssessmentEffectiveDate: time.Date(2026, 10, 31, 0, 0, 0, 0, time.UTC),
+					ClassificationEffectiveDate: time.Date(2026, 10, 31, 0, 0, 0, 0, time.UTC),
 				},
 				RemainingLife: 2 * 365 * 24 * time.Hour, EffectiveInterestRate: decimal.RequireFromString("0.1"),
 				LGD:           decimal.RequireFromString("0.5"),
@@ -913,7 +948,11 @@ func versionedGoldenInput(t *testing.T) VersionedECLInput {
 				LedgerBalance: secondBalance, UndrawnCommitments: secondCommitments,
 				ExistingAllowance: secondAllowance,
 				Classification: HostClassification{
-					MeasurementCategory: AmortisedCost, BusinessModelReference: "bm-2", SPPIAssessmentReference: "sppi-2",
+					MeasurementCategory: AmortisedCost, BusinessModelReference: "bm-2", BusinessModelSource: "portfolio policy",
+					BusinessModelEffectiveDate: time.Date(2026, 10, 31, 0, 0, 0, 0, time.UTC),
+					SPPIAssessmentReference:    "sppi-2", SPPIAssessmentSource: "cash flow review",
+					SPPIAssessmentEffectiveDate: time.Date(2026, 10, 31, 0, 0, 0, 0, time.UTC),
+					ClassificationEffectiveDate: time.Date(2026, 10, 31, 0, 0, 0, 0, time.UTC),
 				},
 				RemainingLife: 2 * 365 * 24 * time.Hour, EffectiveInterestRate: decimal.Zero,
 				LGD:           decimal.RequireFromString("0.4"),
@@ -935,6 +974,7 @@ func TestEvaluateVersionedECLGolden(t *testing.T) {
 	}
 	if result.ModelVersion != input.ModelVersion || result.SourceDataID != input.SourceDataID ||
 		result.SourceDataHash != input.SourceDataHash ||
+		!result.SourceDataAsOf.Equal(input.SourceDataAsOf) || !result.SourceDataExpiresAt.Equal(input.SourceDataExpiresAt) ||
 		result.EvaluationDate != input.EvaluationDate {
 		t.Fatalf("provenance not preserved in result: %+v", result)
 	}
@@ -962,7 +1002,7 @@ func TestEvaluateVersionedECLGolden(t *testing.T) {
 	if len(result.InputFingerprint) != 64 {
 		t.Fatalf("input fingerprint %q is not a SHA-256 digest", result.InputFingerprint)
 	}
-	if result.InputFingerprint != "162bafe0f74ad06bdc92cf7c4b9f40c7f69a49229898adb5ed7dff480b73a1d9" {
+	if result.InputFingerprint != "c5a7ce2308501918532206d30a9f2c8a75400a37543335714f40e1abe748afc6" {
 		t.Errorf("golden input fingerprint = %s", result.InputFingerprint)
 	}
 }
@@ -1005,6 +1045,9 @@ func TestEvaluateVersionedECLFingerprintTracksProvenanceAndAssumptions(t *testin
 		{name: "source snapshot", mutate: func(input *VersionedECLInput) {
 			input.SourceDataHash = "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 		}},
+		{name: "source expiry", mutate: func(input *VersionedECLInput) {
+			input.SourceDataExpiresAt = input.SourceDataExpiresAt.AddDate(0, 0, 1)
+		}},
 		{name: "evaluation date", mutate: func(input *VersionedECLInput) { input.EvaluationDate = input.EvaluationDate.AddDate(0, 0, 1) }},
 		{name: "named assumption", mutate: func(input *VersionedECLInput) { input.Assumptions[4].Value = "revised scenario basis" }},
 		{name: "scenario estimate", mutate: func(input *VersionedECLInput) {
@@ -1012,6 +1055,20 @@ func TestEvaluateVersionedECLFingerprintTracksProvenanceAndAssumptions(t *testin
 		}},
 		{name: "host classification evidence", mutate: func(input *VersionedECLInput) {
 			input.Exposures[0].Classification.BusinessModelReference = "revised-host-assessment"
+		}},
+		{name: "host classification provenance", mutate: func(input *VersionedECLInput) {
+			input.Exposures[0].Classification.BusinessModelSource = "revised portfolio policy"
+		}},
+		{name: "host classification reclassification", mutate: func(input *VersionedECLInput) {
+			classification := &input.Exposures[0].Classification
+			classification.MeasurementCategory = FVOCI
+			classification.ClassificationEffectiveDate = time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+			classification.Reclassification = &ReclassificationEvidence{
+				PreviousCategory: AmortisedCost, NewCategory: FVOCI,
+				EffectiveDate:    classification.ClassificationEffectiveDate,
+				AssessmentSource: "portfolio mandate", EvidenceReference: "mandate-change-11",
+				Reason: "The portfolio is now managed both to collect and sell.",
+			}
 		}},
 		{name: "undrawn commitment", mutate: func(input *VersionedECLInput) {
 			input.Exposures[0].UndrawnCommitments = measurementMoney(t, "110")
@@ -1096,7 +1153,11 @@ func TestEvaluateVersionedECLRequiresCompleteProvenanceAndAssumptions(t *testing
 		{name: "model version", mutate: func(input *VersionedECLInput) { input.ModelVersion = "" }},
 		{name: "source identifier", mutate: func(input *VersionedECLInput) { input.SourceDataID = "" }},
 		{name: "source hash", mutate: func(input *VersionedECLInput) { input.SourceDataHash = "" }},
+		{name: "source effective date", mutate: func(input *VersionedECLInput) { input.SourceDataAsOf = time.Time{} }},
 		{name: "malformed source hash", mutate: func(input *VersionedECLInput) { input.SourceDataHash = "sha256:not-a-digest" }},
+		{name: "source expires before effective date", mutate: func(input *VersionedECLInput) {
+			input.SourceDataExpiresAt = input.SourceDataAsOf.AddDate(0, 0, -1)
+		}},
 		{name: "assumptions", mutate: func(input *VersionedECLInput) { input.Assumptions = nil }},
 		{name: "stage assumptions", mutate: func(input *VersionedECLInput) { input.Assumptions[1].Value = "31" }},
 		{name: "evaluation date", mutate: func(input *VersionedECLInput) { input.EvaluationDate = time.Time{} }},
@@ -1112,6 +1173,15 @@ func TestEvaluateVersionedECLRequiresCompleteProvenanceAndAssumptions(t *testing
 				t.Fatalf("EvaluateVersionedECL() error = %v, want ErrInvalidVersionedInput", err)
 			}
 		})
+	}
+}
+
+func TestEvaluateVersionedECLRejectsExpiredSourceSnapshot(t *testing.T) {
+	input := versionedGoldenInput(t)
+	input.EvaluationDate = input.EvaluationDate.AddDate(0, 0, 10)
+	input.SourceDataExpiresAt = input.EvaluationDate.AddDate(0, 0, -1)
+	if _, err := EvaluateVersionedECL(input); !errors.Is(err, ErrSourceSnapshotExpired) {
+		t.Fatalf("expired snapshot error = %v, want ErrSourceSnapshotExpired", err)
 	}
 }
 

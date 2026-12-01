@@ -12,6 +12,19 @@ import (
 	"github.com/shopspring/decimal"
 )
 
+func saleAndLeasebackEvidence() SaleAndLeasebackAssessmentEvidence {
+	return SaleAndLeasebackAssessmentEvidence{
+		TransferAssessmentSource: "IFRS 15 control review", TransferAssessmentReference: "control-review-2026-06",
+		TransferAssessmentDate:    time.Date(2026, 6, 29, 0, 0, 0, 0, time.UTC),
+		TransferDecisionRationale: "The host concluded control transferred to the buyer-lessor.",
+		FairValueSource:           "independent valuation", FairValueReference: "valuation-2026-06",
+		FairValueAssessmentDate: time.Date(2026, 6, 29, 0, 0, 0, 0, time.UTC),
+		MarketLeasePVSource:     "market rental valuation", MarketLeasePVReference: "market-rent-pv-2026-06",
+		MarketLeasePVAssessmentDate:  time.Date(2026, 6, 29, 0, 0, 0, 0, time.UTC),
+		OffMarketAssessmentReference: "off-market-review-2026-06",
+	}
+}
+
 func TestIFRS16EnterpriseCapabilities(t *testing.T) {
 	now := time.Date(2026, 6, 30, 0, 0, 0, 0, time.UTC)
 
@@ -81,5 +94,94 @@ func TestIFRS16EnterpriseCapabilities(t *testing.T) {
 	discs, err := mod.GetDisclosures(context.Background(), reporting.DisclosureQuery{CompanyID: types.NewCompanyID()})
 	if err != nil || len(discs) != 0 {
 		t.Fatalf("GetDisclosures = %+v, %v", discs, err)
+	}
+}
+
+func TestSaleAndLeasebackEvidenceSeparatesLeaseLiabilityAndOffMarketTerms(t *testing.T) {
+	effective := time.Date(2026, 6, 30, 0, 0, 0, 0, time.UTC)
+	base := SaleAndLeasebackInput{
+		ContractID: uuid.New(), AssetCarryingAmount: decimal.NewFromInt(800),
+		AssetFairValue: decimal.NewFromInt(1000), SaleProceeds: decimal.NewFromInt(1100),
+		LeaseLiabilityPV: decimal.NewFromInt(400), MarketLeasePaymentsPV: decimal.NewFromInt(400),
+		OffMarketBasis: OffMarketSalePriceBasis, TransferSatisfied: true,
+		Currency: "USD", EffectiveDate: effective,
+	}
+	result, err := EvaluateSaleAndLeasebackWithEvidence(base, saleAndLeasebackEvidence())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !result.ROUAsset.Equal(decimal.NewFromInt(320)) || !result.LeaseLiability.Equal(decimal.NewFromInt(400)) ||
+		!result.GainLossRecognized.Equal(decimal.NewFromInt(120)) ||
+		!result.AdditionalFinancing.Equal(decimal.NewFromInt(100)) || !result.LeasePrepayment.IsZero() ||
+		!result.SaleProceedsAtFairValue.Equal(decimal.NewFromInt(1000)) || result.AssessmentEvidence == nil {
+		t.Fatalf("above-market sale proceeds should be financing separate from the lease liability: %+v", result)
+	}
+
+	belowMarket := base
+	belowMarket.SaleProceeds = decimal.NewFromInt(950)
+	belowMarket.MarketLeasePaymentsPV = decimal.NewFromInt(400)
+	result, err = EvaluateSaleAndLeasebackWithEvidence(belowMarket, saleAndLeasebackEvidence())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !result.ROUAsset.Equal(decimal.NewFromInt(370)) || !result.LeasePrepayment.Equal(decimal.NewFromInt(50)) ||
+		!result.AdditionalFinancing.IsZero() || !result.SaleProceedsAtFairValue.Equal(decimal.NewFromInt(1000)) {
+		t.Fatalf("below-market sale proceeds should be a lease prepayment: %+v", result)
+	}
+
+	marketBasis := base
+	marketBasis.SaleProceeds = decimal.NewFromInt(1000)
+	marketBasis.LeaseLiabilityPV = decimal.NewFromInt(430)
+	marketBasis.MarketLeasePaymentsPV = decimal.NewFromInt(400)
+	marketBasis.OffMarketBasis = OffMarketLeasePVBasis
+	result, err = EvaluateSaleAndLeasebackWithEvidence(marketBasis, saleAndLeasebackEvidence())
+	if err != nil || !result.AdditionalFinancing.Equal(decimal.NewFromInt(30)) ||
+		!result.SaleProceedsAtFairValue.Equal(decimal.NewFromInt(970)) {
+		t.Fatalf("contractual versus market lease PV basis = %+v, %v", result, err)
+	}
+
+	missingEvidence := saleAndLeasebackEvidence()
+	missingEvidence.MarketLeasePVReference = " "
+	if _, err := EvaluateSaleAndLeasebackWithEvidence(base, missingEvidence); err == nil {
+		t.Fatal("missing market rent valuation reference should fail")
+	}
+
+	invalidRatio := base
+	invalidRatio.MarketLeasePaymentsPV = decimal.NewFromInt(1100)
+	if _, err := EvaluateSaleAndLeasebackWithEvidence(invalidRatio, saleAndLeasebackEvidence()); err == nil {
+		t.Fatal("market lease PV above asset fair value should fail closed")
+	}
+}
+
+func TestSubleaseEvidenceAllocatesDerecognizedROUProportion(t *testing.T) {
+	effective := time.Date(2026, 6, 30, 0, 0, 0, 0, time.UTC)
+	input := SubleaseInput{
+		SubleaseID: uuid.New(), HeadLeaseROUCarrying: decimal.NewFromInt(300),
+		SubleaseReceiptsPV: decimal.NewFromInt(200), ROUProportion: decimal.RequireFromString("0.4"),
+		Classification: SubleaseFinance, Currency: "USD", EffectiveDate: effective,
+	}
+	evidence := SubleaseAssessmentEvidence{
+		Source: "lease accounting review", Reference: "sublease-review-2026-06",
+		AssessmentDate: effective.AddDate(0, 0, -1), Rationale: "Host concluded substantially all risks and rewards transfer.",
+	}
+	result, err := ClassifyAndMeasureSubleaseWithEvidence(input, evidence)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !result.ROUDerecognized.Equal(decimal.NewFromInt(120)) ||
+		!result.NetInvestment.Equal(decimal.NewFromInt(200)) ||
+		!result.GainLossOnSublease.Equal(decimal.NewFromInt(80)) ||
+		result.AssessmentEvidence == nil || result.ROUProportion.String() != "0.4" {
+		t.Fatalf("evidenced partial finance sublease = %+v", result)
+	}
+
+	input.ROUProportion = decimal.RequireFromString("1.2")
+	if _, err := ClassifyAndMeasureSubleaseWithEvidence(input, evidence); err == nil {
+		t.Fatal("ROU derecognition proportion over 100% should fail")
+	}
+	input.ROUProportion = decimal.RequireFromString("0.4")
+	evidence.AssessmentDate = effective.AddDate(0, 0, 1)
+	if _, err := ClassifyAndMeasureSubleaseWithEvidence(input, evidence); err == nil {
+		t.Fatal("future sublease assessment should fail")
 	}
 }

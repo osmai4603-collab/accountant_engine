@@ -115,7 +115,7 @@ func TestP2IFRS16EnterpriseBranches(t *testing.T) {
 	cappedRatio, err := EvaluateSaleAndLeaseback(SaleAndLeasebackInput{
 		ContractID: uuid.New(), Currency: "USD", EffectiveDate: effective, TransferSatisfied: true,
 		AssetCarryingAmount: decimal.NewFromInt(80), AssetFairValue: decimal.NewFromInt(100),
-		LeaseLiabilityPV: decimal.NewFromInt(500),
+		SaleProceeds: decimal.NewFromInt(100), LeaseLiabilityPV: decimal.NewFromInt(500),
 	})
 	if err != nil || !cappedRatio.ROUAsset.Equal(decimal.NewFromInt(80)) ||
 		!cappedRatio.GainLossRecognized.IsZero() {

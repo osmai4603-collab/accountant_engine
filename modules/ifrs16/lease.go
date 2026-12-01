@@ -3,6 +3,7 @@ package ifrs16
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/osmai4603-collab/accounting_engine/pkg/api/v1/types"
@@ -10,14 +11,44 @@ import (
 )
 
 var (
-	ErrInvalidContract        = errors.New("invalid lease contract")
-	ErrInvalidPayment         = errors.New("invalid lease payment")
-	ErrInvalidAccounts        = errors.New("invalid lease journal accounts")
-	ErrInvalidCarrying        = errors.New("invalid lease carrying amount")
-	ErrNegativeLiability      = errors.New("lease payment exceeds accrued liability")
-	ErrDepreciationUnavail    = errors.New("no depreciation due for this period")
-	ErrLeaseReferenceRequired = errors.New("lease reference is required for entry generation")
+	ErrInvalidContract         = errors.New("invalid lease contract")
+	ErrInvalidPayment          = errors.New("invalid lease payment")
+	ErrInvalidAccounts         = errors.New("invalid lease journal accounts")
+	ErrInvalidCarrying         = errors.New("invalid lease carrying amount")
+	ErrNegativeLiability       = errors.New("lease payment exceeds accrued liability")
+	ErrDepreciationUnavail     = errors.New("no depreciation due for this period")
+	ErrLeaseReferenceRequired  = errors.New("lease reference is required for entry generation")
+	ErrInvalidDiscountEvidence = errors.New("invalid lease discount rate evidence")
 )
+
+type LeaseDiscountRateKind string
+
+const (
+	LeaseDiscountRateImplicit LeaseDiscountRateKind = "implicit"
+	LeaseDiscountRateIBR      LeaseDiscountRateKind = "incremental_borrowing_rate"
+)
+
+// LeaseDiscountRateEvidence records the host's supported rate selection. The
+// module applies the annual effective rate on an Actual/365 basis; it does not
+// determine whether the implicit rate is readily determinable or select an IBR.
+type LeaseDiscountRateEvidence struct {
+	Kind               LeaseDiscountRateKind `json:"kind"`
+	AnnualRate         decimal.Decimal       `json:"annual_rate"`
+	Source             string                `json:"source"`
+	Reference          string                `json:"reference"`
+	SelectionRationale string                `json:"selection_rationale"`
+	AssessmentDate     time.Time             `json:"assessment_date"`
+	EffectiveFrom      time.Time             `json:"effective_from"`
+	ValidUntil         time.Time             `json:"valid_until,omitempty"`
+}
+
+// LeaseInitialMeasurementEvidence contains the host's rate selection and any
+// measured restoration provision included in the ROU asset at commencement.
+type LeaseInitialMeasurementEvidence struct {
+	DiscountRate                    LeaseDiscountRateEvidence `json:"discount_rate"`
+	DismantlingProvision            types.Money               `json:"dismantling_provision"`
+	DismantlingProvisionEvidenceRef string                    `json:"dismantling_provision_evidence_reference,omitempty"`
+}
 
 // LeasePayment is a contractual payment due on a specified date.
 type LeasePayment struct {
@@ -27,17 +58,20 @@ type LeasePayment struct {
 
 // LeaseContract contains the inputs and calculated commencement balances for a lease.
 type LeaseContract struct {
-	Reference             string          `json:"reference,omitempty"`
-	CommencementDate      time.Time       `json:"commencement_date"`
-	Currency              string          `json:"currency"`
-	AnnualDiscountRate    decimal.Decimal `json:"annual_discount_rate"`
-	Payments              []LeasePayment  `json:"payments"`
-	InitialDirectCosts    types.Money     `json:"initial_direct_costs"`
-	Prepayments           types.Money     `json:"prepayments"`
-	LeaseIncentives       types.Money     `json:"lease_incentives"`
-	UsefulLifePeriods     int             `json:"useful_life_periods"`
-	InitialLeaseLiability types.Money     `json:"initial_lease_liability"`
-	InitialROUAsset       types.Money     `json:"initial_rou_asset"`
+	Reference                       string                     `json:"reference,omitempty"`
+	CommencementDate                time.Time                  `json:"commencement_date"`
+	Currency                        string                     `json:"currency"`
+	AnnualDiscountRate              decimal.Decimal            `json:"annual_discount_rate"`
+	Payments                        []LeasePayment             `json:"payments"`
+	InitialDirectCosts              types.Money                `json:"initial_direct_costs"`
+	Prepayments                     types.Money                `json:"prepayments"`
+	LeaseIncentives                 types.Money                `json:"lease_incentives"`
+	DismantlingProvision            types.Money                `json:"dismantling_provision"`
+	DismantlingProvisionEvidenceRef string                     `json:"dismantling_provision_evidence_reference,omitempty"`
+	DiscountRateEvidence            *LeaseDiscountRateEvidence `json:"discount_rate_evidence,omitempty"`
+	UsefulLifePeriods               int                        `json:"useful_life_periods"`
+	InitialLeaseLiability           types.Money                `json:"initial_lease_liability"`
+	InitialROUAsset                 types.Money                `json:"initial_rou_asset"`
 }
 
 // SchedulePeriod is one dated liability and ROU depreciation roll-forward.
@@ -70,6 +104,41 @@ func NewLeaseContract(
 	initialDirectCosts, prepayments, leaseIncentives types.Money,
 	usefulLifePeriods int,
 ) (LeaseContract, error) {
+	return newLeaseContract(commencementDate, annualDiscountRate, payments, initialDirectCosts,
+		prepayments, leaseIncentives, usefulLifePeriods, nil)
+}
+
+// NewLeaseContractWithInitialMeasurementEvidence builds a lease contract with
+// dated evidence for the host-selected discount rate and restoration provision.
+// The discount rate is stored as an annual effective rate and discounted using
+// Actual/365. A positive dismantling provision is included in the initial ROU.
+func NewLeaseContractWithInitialMeasurementEvidence(
+	commencementDate time.Time,
+	evidence LeaseInitialMeasurementEvidence,
+	payments []LeasePayment,
+	initialDirectCosts, prepayments, leaseIncentives types.Money,
+	usefulLifePeriods int,
+) (LeaseContract, error) {
+	if err := validateLeaseDiscountRateEvidence(evidence.DiscountRate, commencementDate); err != nil {
+		return LeaseContract{}, err
+	}
+	if evidence.DismantlingProvision.IsNegative() ||
+		(evidence.DismantlingProvision.Currency() == "" && !evidence.DismantlingProvision.Amount().IsZero()) ||
+		(evidence.DismantlingProvision.Amount().IsPositive() && strings.TrimSpace(evidence.DismantlingProvisionEvidenceRef) == "") {
+		return LeaseContract{}, fmt.Errorf("%w: dismantling provision", ErrInvalidContract)
+	}
+	return newLeaseContract(commencementDate, evidence.DiscountRate.AnnualRate, payments,
+		initialDirectCosts, prepayments, leaseIncentives, usefulLifePeriods, &evidence)
+}
+
+func newLeaseContract(
+	commencementDate time.Time,
+	annualDiscountRate decimal.Decimal,
+	payments []LeasePayment,
+	initialDirectCosts, prepayments, leaseIncentives types.Money,
+	usefulLifePeriods int,
+	evidence *LeaseInitialMeasurementEvidence,
+) (LeaseContract, error) {
 	if commencementDate.IsZero() || len(payments) == 0 || annualDiscountRate.IsNegative() ||
 		usefulLifePeriods < 0 {
 		return LeaseContract{}, ErrInvalidContract
@@ -95,6 +164,28 @@ func NewLeaseContract(
 	}
 	if err := validateNonnegativeMoney(leaseIncentives, currency); err != nil {
 		return LeaseContract{}, err
+	}
+	dismantlingProvision, _ := types.NewMoney(decimal.Zero, currency)
+	var rateEvidence *LeaseDiscountRateEvidence
+	dismantlingEvidenceRef := ""
+	if evidence != nil {
+		if err := validateLeaseDiscountRateEvidence(evidence.DiscountRate, commencementDate); err != nil {
+			return LeaseContract{}, err
+		}
+		provision := evidence.DismantlingProvision
+		if provision.Currency() == "" && provision.Amount().IsZero() {
+			provision, _ = types.NewMoney(decimal.Zero, currency)
+		}
+		if err := validateNonnegativeMoney(provision, currency); err != nil {
+			return LeaseContract{}, fmt.Errorf("%w: dismantling provision", ErrInvalidContract)
+		}
+		if provision.Amount().IsPositive() && strings.TrimSpace(evidence.DismantlingProvisionEvidenceRef) == "" {
+			return LeaseContract{}, fmt.Errorf("%w: dismantling provision evidence reference", ErrInvalidContract)
+		}
+		dismantlingProvision = provision
+		dismantlingEvidenceRef = strings.TrimSpace(evidence.DismantlingProvisionEvidenceRef)
+		discountEvidence := evidence.DiscountRate
+		rateEvidence = &discountEvidence
 	}
 
 	copyPayments := append([]LeasePayment(nil), payments...)
@@ -128,22 +219,42 @@ func NewLeaseContract(
 	if err != nil {
 		return LeaseContract{}, err
 	}
+	rou, err = rou.Add(dismantlingProvision)
+	if err != nil {
+		return LeaseContract{}, err
+	}
 	if !rou.Amount().IsPositive() {
 		return LeaseContract{}, ErrInvalidContract
 	}
 
 	return LeaseContract{
-		CommencementDate:      commencementDate.UTC(),
-		Currency:              currency,
-		AnnualDiscountRate:    annualDiscountRate,
-		Payments:              copyPayments,
-		InitialDirectCosts:    initialDirectCosts,
-		Prepayments:           prepayments,
-		LeaseIncentives:       leaseIncentives,
-		UsefulLifePeriods:     usefulLifePeriods,
-		InitialLeaseLiability: liability,
-		InitialROUAsset:       rou,
+		CommencementDate:                commencementDate.UTC(),
+		Currency:                        currency,
+		AnnualDiscountRate:              annualDiscountRate,
+		Payments:                        copyPayments,
+		InitialDirectCosts:              initialDirectCosts,
+		Prepayments:                     prepayments,
+		LeaseIncentives:                 leaseIncentives,
+		DismantlingProvision:            dismantlingProvision,
+		DismantlingProvisionEvidenceRef: dismantlingEvidenceRef,
+		DiscountRateEvidence:            rateEvidence,
+		UsefulLifePeriods:               usefulLifePeriods,
+		InitialLeaseLiability:           liability,
+		InitialROUAsset:                 rou,
 	}, nil
+}
+
+func validateLeaseDiscountRateEvidence(evidence LeaseDiscountRateEvidence, commencementDate time.Time) error {
+	if commencementDate.IsZero() || evidence.AnnualRate.IsNegative() ||
+		(evidence.Kind != LeaseDiscountRateImplicit && evidence.Kind != LeaseDiscountRateIBR) ||
+		strings.TrimSpace(evidence.Source) == "" || strings.TrimSpace(evidence.Reference) == "" ||
+		strings.TrimSpace(evidence.SelectionRationale) == "" || evidence.AssessmentDate.IsZero() ||
+		evidence.AssessmentDate.After(commencementDate) || evidence.EffectiveFrom.IsZero() ||
+		evidence.EffectiveFrom.After(commencementDate) ||
+		(!evidence.ValidUntil.IsZero() && evidence.ValidUntil.Before(commencementDate)) {
+		return ErrInvalidDiscountEvidence
+	}
+	return nil
 }
 
 // AmortizationSchedule returns the complete schedule without mutating the contract.
@@ -153,17 +264,27 @@ func (c LeaseContract) AmortizationSchedule() ([]SchedulePeriod, error) {
 
 // ModificationResult describes remeasurement of the remaining lease at a modification date.
 type ModificationResult struct {
-	LeaseReference      string
-	EffectiveDate       time.Time
-	OldLeaseLiability   types.Money
-	RemeasuredLiability types.Money
-	LiabilityAdjustment types.Money
-	OldROUAsset         types.Money
-	NewROUAsset         types.Money
-	ROUAdjustment       types.Money
-	ModificationGain    types.Money
-	DiscountRate        decimal.Decimal
-	RemainingPayments   []LeasePayment
+	LeaseReference           string
+	ModificationReference    string
+	EffectiveDate            time.Time
+	AssessmentDate           time.Time
+	AssessmentSource         string
+	AssessmentReference      string
+	DecisionRationale        string
+	RateEvidence             LeaseDiscountRateEvidence
+	OldLeaseLiability        types.Money
+	RemeasuredLiability      types.Money
+	LiabilityAdjustment      types.Money
+	OldROUAsset              types.Money
+	NewROUAsset              types.Money
+	ROUAdjustment            types.Money
+	ROUDerecognized          types.Money
+	ScopeReductionProportion decimal.Decimal
+	TerminationGainLoss      types.Money
+	ModificationGain         types.Money
+	ModificationLoss         types.Money
+	DiscountRate             decimal.Decimal
+	RemainingPayments        []LeasePayment
 }
 
 // RecalculateModification remeasures the liability and adjusts the ROU for a non-separate modification.
@@ -219,7 +340,10 @@ func (c LeaseContract) RecalculateModification(
 		OldROUAsset:         rouCarryingAmount,
 		NewROUAsset:         newROU,
 		ROUAdjustment:       rouAdjustment,
+		ROUDerecognized:     mustZero(c.Currency),
+		TerminationGainLoss: mustZero(c.Currency),
 		ModificationGain:    gain,
+		ModificationLoss:    mustZero(c.Currency),
 		DiscountRate:        newAnnualDiscountRate,
 		RemainingPayments:   payments,
 	}, nil
@@ -227,12 +351,17 @@ func (c LeaseContract) RecalculateModification(
 
 // TerminationResult contains the derecognition amounts and resulting gain or loss.
 type TerminationResult struct {
-	LeaseReference      string
-	EffectiveDate       time.Time
-	LeaseLiability      types.Money
-	ROUAsset            types.Money
-	SettlementPayment   types.Money
-	TerminationGainLoss types.Money // Positive is a gain; negative is a loss.
+	LeaseReference        string
+	TerminationReference  string
+	EffectiveDate         time.Time
+	AssessmentDate        time.Time
+	AssessmentSource      string
+	AssessmentEvidenceRef string
+	DecisionRationale     string
+	LeaseLiability        types.Money
+	ROUAsset              types.Money
+	SettlementPayment     types.Money
+	TerminationGainLoss   types.Money // Positive is a gain; negative is a loss.
 }
 
 // EarlyTerminate derecognizes the remaining liability and ROU, recognizing the net settlement gain or loss.

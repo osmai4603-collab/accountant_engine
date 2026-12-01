@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -152,7 +153,7 @@ type MeasurementResult struct {
 func MeasureSubsequentPeriod(input MeasurementInput) (MeasurementResult, error) {
 	if input.InstrumentID == uuid.Nil || input.AsOf.IsZero() || input.Period <= 0 ||
 		input.Stage != Stage1 && input.Stage != Stage2 && input.Stage != Stage3 ||
-		input.Classification.Validate() != nil {
+		input.Classification.ValidateAt(input.AsOf) != nil {
 		return MeasurementResult{}, ErrInvalidMeasurement
 	}
 	if input.Classification.MeasurementCategory != FVTPL &&
@@ -290,7 +291,13 @@ func fingerprintMeasurementInput(input MeasurementInput) string {
 		input.AsOf.UTC().Format(time.RFC3339Nano),
 		string(input.Classification.MeasurementCategory),
 		input.Classification.BusinessModelReference,
+		input.Classification.BusinessModelSource,
+		input.Classification.BusinessModelEffectiveDate.UTC().Format(time.RFC3339Nano),
 		input.Classification.SPPIAssessmentReference,
+		input.Classification.SPPIAssessmentSource,
+		input.Classification.SPPIAssessmentEffectiveDate.UTC().Format(time.RFC3339Nano),
+		input.Classification.ClassificationEffectiveDate.UTC().Format(time.RFC3339Nano),
+		classificationReclassificationFingerprint(input.Classification.Reclassification),
 		string(input.Stage),
 		input.OpeningGrossCarrying.Amount().String(),
 		input.OpeningGrossCarrying.Currency(),
@@ -313,6 +320,17 @@ func fingerprintMeasurementInput(input MeasurementInput) string {
 	return hex.EncodeToString(digest[:])
 }
 
+func classificationReclassificationFingerprint(evidence *ReclassificationEvidence) string {
+	if evidence == nil {
+		return "no-reclassification"
+	}
+	return strings.Join([]string{
+		string(evidence.PreviousCategory), string(evidence.NewCategory),
+		evidence.EffectiveDate.UTC().Format(time.RFC3339Nano), evidence.AssessmentSource,
+		evidence.EvidenceReference, evidence.Reason,
+	}, "\x00")
+}
+
 type MeasurementAccounts struct {
 	Asset             uuid.UUID
 	Cash              uuid.UUID
@@ -332,7 +350,7 @@ func BuildMeasurementEntry(
 ) (journal.JournalEntry, error) {
 	if companyID == uuid.Nil || journalID == uuid.Nil || result.InstrumentID == uuid.Nil ||
 		result.AsOf.IsZero() || !validMeasurementCategory(result.Category) ||
-		result.Classification.Validate() != nil ||
+		result.Classification.ValidateAt(result.AsOf) != nil ||
 		result.Classification.MeasurementCategory != result.Category ||
 		len(result.InputFingerprint) != sha256.Size*2 || result.Currency == "" {
 		return journal.JournalEntry{}, ErrInvalidMeasurement

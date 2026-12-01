@@ -207,9 +207,85 @@ func TestCoverageProfileValidate(t *testing.T) {
 	}
 
 	withUnimplemented := base
-	withUnimplemented.UnimplementedRequirements = []StandardRequirement{{ID: "U1", Summary: "Out of scope", Status: RequirementNotImplemented}}
+	withUnimplemented.UnimplementedRequirements = []StandardRequirement{{
+		ID: "U1", Summary: "Deferred", Status: RequirementNotImplemented,
+		Owner: "standards-team", Phase: "P2", Reason: "implementation is pending",
+	}}
 	if err := withUnimplemented.Validate(); err != nil {
 		t.Fatalf("valid unimplemented requirement: %v", err)
+	}
+
+	statusCases := []struct {
+		name        string
+		requirement StandardRequirement
+		valid       bool
+	}{
+		{
+			name: "not started requires tracking",
+			requirement: StandardRequirement{
+				ID: "R2", Summary: "Future requirement", Status: RequirementNotStarted,
+				Owner: "standards-team", Phase: "P3", Reason: "awaits approved scope",
+			},
+			valid: true,
+		},
+		{
+			name: "supported requires implementation and tests",
+			requirement: StandardRequirement{
+				ID: "R2", Summary: "Bounded requirement", Status: RequirementSupported,
+				Implementation: "module.go:Calculate", TestEvidence: "module_test.go:TestCalculate",
+			},
+			valid: true,
+		},
+		{
+			name: "verified requires independent review",
+			requirement: StandardRequirement{
+				ID: "R2", Summary: "Reviewed requirement", Status: RequirementVerified,
+				Implementation: "module.go:Calculate", TestEvidence: "module_test.go:TestCalculate",
+				ReviewerID: "independent-reviewer", IndependentReviewer: true,
+				ReviewedAt: "2026-01-01", ReviewEvidence: "evidence/review.md",
+			},
+			valid: true,
+		},
+		{
+			name: "out of scope requires approval",
+			requirement: StandardRequirement{
+				ID: "R2", Summary: "Excluded requirement", Status: RequirementOutOfScope,
+				Owner: "standards-team", Phase: "P3", Reason: "outside approved use case",
+				ApprovalEvidence: "evidence/scope-approval.md",
+			},
+			valid: true,
+		},
+		{
+			name: "verified is blocked without configured profile",
+			requirement: StandardRequirement{
+				ID: "R2", Summary: "Reviewed requirement", Status: RequirementVerified,
+				Implementation: "module.go:Calculate", TestEvidence: "module_test.go:TestCalculate",
+				ReviewerID: "independent-reviewer", IndependentReviewer: true,
+				ReviewedAt: "2026-01-01", ReviewEvidence: "evidence/review.md",
+			},
+		},
+		{
+			name: "complete is not a supported status",
+			requirement: StandardRequirement{
+				ID: "R2", Summary: "Unsupported completion claim", Status: "complete",
+			},
+		},
+	}
+	for _, tc := range statusCases {
+		t.Run(tc.name, func(t *testing.T) {
+			p := base
+			if strings.Contains(tc.name, "without configured profile") {
+				p.Edition = "Not configured"
+			}
+			p.SupportedRequirements = []StandardRequirement{tc.requirement}
+			err := p.Validate()
+			if tc.valid && err != nil {
+				t.Fatalf("expected valid requirement status, got %v", err)
+			}
+			if !tc.valid && err == nil {
+				t.Fatal("expected validation error")
+			}
+		})
 	}
 
 	badDate := base

@@ -36,9 +36,15 @@ const (
 type RequirementStatus string
 
 const (
+	RequirementNotStarted     RequirementStatus = "not_started"
 	RequirementLimited        RequirementStatus = "limited"
-	RequirementPartial        RequirementStatus = "partial"
+	RequirementSupported      RequirementStatus = "supported"
+	RequirementVerified       RequirementStatus = "verified"
+	RequirementOutOfScope     RequirementStatus = "out_of_scope"
 	RequirementNotImplemented RequirementStatus = "not_implemented"
+	// RequirementPartial is kept for reading older descriptors. New descriptors
+	// should use RequirementLimited so there is one status for bounded support.
+	RequirementPartial RequirementStatus = "partial"
 )
 
 type ApplicationContract string
@@ -50,11 +56,19 @@ const (
 // StandardRequirement ties a bounded accounting requirement to its code and
 // test evidence, or explicitly marks it as not implemented.
 type StandardRequirement struct {
-	ID             string            `json:"id"`
-	Summary        string            `json:"summary"`
-	Status         RequirementStatus `json:"status"`
-	Implementation string            `json:"implementation,omitempty"`
-	TestEvidence   string            `json:"test_evidence,omitempty"`
+	ID                  string            `json:"id"`
+	Summary             string            `json:"summary"`
+	Status              RequirementStatus `json:"status"`
+	Implementation      string            `json:"implementation,omitempty"`
+	TestEvidence        string            `json:"test_evidence,omitempty"`
+	Owner               string            `json:"owner,omitempty"`
+	Phase               string            `json:"phase,omitempty"`
+	Reason              string            `json:"reason,omitempty"`
+	ReviewerID          string            `json:"reviewer_id,omitempty"`
+	IndependentReviewer bool              `json:"independent_reviewer,omitempty"`
+	ReviewedAt          string            `json:"reviewed_at,omitempty"`
+	ReviewEvidence      string            `json:"review_evidence,omitempty"`
+	ApprovalEvidence    string            `json:"approval_evidence,omitempty"`
 }
 
 // StandardProfile makes the standards and jurisdictional scope of a module
@@ -154,9 +168,31 @@ func (p StandardProfile) Validate() error {
 		seen[requirement.ID] = struct{}{}
 
 		switch requirement.Status {
-		case RequirementLimited, RequirementPartial:
+		case RequirementLimited, RequirementPartial, RequirementSupported:
 			if strings.TrimSpace(requirement.Implementation) == "" || strings.TrimSpace(requirement.TestEvidence) == "" {
 				return fmt.Errorf("standards: requirement %q needs implementation and test evidence", requirement.ID)
+			}
+		case RequirementNotStarted:
+			if err := validateTrackingFields(requirement, false); err != nil {
+				return err
+			}
+		case RequirementVerified:
+			if strings.TrimSpace(requirement.Implementation) == "" ||
+				strings.TrimSpace(requirement.TestEvidence) == "" ||
+				strings.TrimSpace(requirement.ReviewerID) == "" ||
+				!requirement.IndependentReviewer ||
+				strings.TrimSpace(requirement.ReviewEvidence) == "" {
+				return fmt.Errorf("standards: verified requirement %q needs implementation, test, independent reviewer, and review evidence", requirement.ID)
+			}
+			if _, err := time.Parse("2006-01-02", strings.TrimSpace(requirement.ReviewedAt)); err != nil {
+				return fmt.Errorf("standards: verified requirement %q needs a review date in YYYY-MM-DD format", requirement.ID)
+			}
+			if !p.hasConfiguredScope() {
+				return fmt.Errorf("standards: verified requirement %q needs a configured edition, amendments, effective date, and jurisdiction", requirement.ID)
+			}
+		case RequirementOutOfScope:
+			if err := validateTrackingFields(requirement, true); err != nil {
+				return err
 			}
 		case RequirementNotImplemented:
 			return fmt.Errorf("standards: unimplemented requirement %q must be listed separately", requirement.ID)
@@ -173,9 +209,26 @@ func (p StandardProfile) Validate() error {
 		}
 		seen[requirement.ID] = struct{}{}
 		if requirement.Status != RequirementNotImplemented ||
-			requirement.Implementation != "" || requirement.TestEvidence != "" {
+			requirement.Implementation != "" || requirement.TestEvidence != "" ||
+			requirement.ReviewerID != "" || requirement.IndependentReviewer || requirement.ReviewedAt != "" ||
+			requirement.ReviewEvidence != "" || requirement.ApprovalEvidence != "" {
 			return fmt.Errorf("standards: unimplemented requirement %q must have not_implemented status and no implementation evidence", requirement.ID)
 		}
+		if err := validateTrackingFields(requirement, false); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func validateTrackingFields(requirement StandardRequirement, needsApproval bool) error {
+	if strings.TrimSpace(requirement.Owner) == "" ||
+		strings.TrimSpace(requirement.Phase) == "" ||
+		strings.TrimSpace(requirement.Reason) == "" {
+		return fmt.Errorf("standards: requirement %q needs an owner, phase, and reason", requirement.ID)
+	}
+	if needsApproval && strings.TrimSpace(requirement.ApprovalEvidence) == "" {
+		return fmt.Errorf("standards: out-of-scope requirement %q needs approval evidence", requirement.ID)
 	}
 	return nil
 }
@@ -186,13 +239,21 @@ func (p StandardProfile) IsConfigured() bool {
 	if p.Validate() != nil {
 		return false
 	}
+	return p.hasConfiguredScope()
+}
+
+func (p StandardProfile) hasConfiguredScope() bool {
+	if strings.TrimSpace(p.Edition) == "" || strings.TrimSpace(p.EffectiveDate) == "" ||
+		strings.TrimSpace(p.Jurisdiction) == "" || len(p.Amendments) == 0 {
+		return false
+	}
 	if _, err := time.Parse("2006-01-02", p.EffectiveDate); err != nil {
 		return false
 	}
 	values := []string{p.Edition, p.EffectiveDate, p.Jurisdiction}
 	values = append(values, p.Amendments...)
 	for _, value := range values {
-		if strings.Contains(strings.ToLower(value), "not configured") {
+		if strings.TrimSpace(value) == "" || strings.Contains(strings.ToLower(value), "not configured") {
 			return false
 		}
 	}

@@ -3,6 +3,7 @@ package ifrs15
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/osmai4603-collab/accounting_engine/pkg/api/v1/types"
@@ -29,18 +30,34 @@ type ConsiderationOutcome struct {
 }
 
 type VariableConsiderationEstimate struct {
-	Method           VariableEstimationMethod `json:"method"`
-	Outcomes         []ConsiderationOutcome   `json:"outcomes"`
-	EstimatedAmount  types.Money              `json:"estimated_amount"`
-	IsConstrained    bool                     `json:"is_constrained"`
-	ConstrainedLimit types.Money              `json:"constrained_limit,omitempty"`
-	ConstraintReason string                   `json:"constraint_reason,omitempty"`
-	FinalAmount      types.Money              `json:"final_amount"`
-	AsOfDate         time.Time                `json:"as_of_date"`
+	Method                   VariableEstimationMethod `json:"method"`
+	Outcomes                 []ConsiderationOutcome   `json:"outcomes"`
+	EstimatedAmount          types.Money              `json:"estimated_amount"`
+	UnroundedEstimatedAmount decimal.Decimal          `json:"unrounded_estimated_amount"`
+	RoundingAdjustment       decimal.Decimal          `json:"rounding_adjustment"`
+	IsConstrained            bool                     `json:"is_constrained"`
+	ConstrainedLimit         types.Money              `json:"constrained_limit,omitempty"`
+	ConstraintReason         string                   `json:"constraint_reason,omitempty"`
+	FinalAmount              types.Money              `json:"final_amount"`
+	AsOfDate                 time.Time                `json:"as_of_date"`
+	Source                   string                   `json:"source,omitempty"`
+	EvidenceReference        string                   `json:"evidence_reference,omitempty"`
+	ReassessmentTrigger      string                   `json:"reassessment_trigger,omitempty"`
+	PreviousFinalAmount      *types.Money             `json:"previous_final_amount,omitempty"`
+	ChangeFromPrevious       types.Money              `json:"change_from_previous,omitempty"`
 }
 
-// EstimateVariableConsideration calculates variable consideration in accordance with IFRS 15.53
-// using either Expected Value or Most Likely Amount, and applies the constraint in IFRS 15.56-58.
+// VariableConsiderationEvidence identifies the host evidence and reporting
+// event for an estimate. It does not replace the host's constraint judgment.
+type VariableConsiderationEvidence struct {
+	Source              string
+	EvidenceReference   string
+	ReassessmentTrigger string
+}
+
+// EstimateVariableConsideration calculates variable consideration using either
+// Expected Value or Most Likely Amount, applies the host-selected constraint,
+// and records the rounded and unrounded estimate amounts.
 func EstimateVariableConsideration(
 	method VariableEstimationMethod,
 	outcomes []ConsiderationOutcome,
@@ -48,12 +65,19 @@ func EstimateVariableConsideration(
 	constrainedLimit types.Money,
 	constraintReason string,
 	asOfDate time.Time,
+	evidence ...VariableConsiderationEvidence,
 ) (VariableConsiderationEstimate, error) {
 	if len(outcomes) == 0 {
 		return VariableConsiderationEstimate{}, fmt.Errorf("%w: at least one outcome is required", ErrInvalidVariableConsideration)
 	}
 	if method != ExpectedValue && method != MostLikelyAmount {
 		return VariableConsiderationEstimate{}, fmt.Errorf("%w: unsupported estimation method %q", ErrInvalidVariableConsideration, method)
+	}
+	if asOfDate.IsZero() {
+		return VariableConsiderationEstimate{}, fmt.Errorf("%w: assessment date is required", ErrInvalidVariableConsideration)
+	}
+	if len(evidence) > 1 {
+		return VariableConsiderationEstimate{}, fmt.Errorf("%w: at most one evidence record is allowed", ErrInvalidVariableConsideration)
 	}
 	currency := outcomes[0].Amount.Currency()
 	if currency == "" {
@@ -81,6 +105,7 @@ func EstimateVariableConsideration(
 	}
 
 	var estimated types.Money
+	unroundedEstimated := decimal.Zero
 	switch method {
 	case ExpectedValue:
 		weightedTotal := decimal.Zero
@@ -95,6 +120,7 @@ func EstimateVariableConsideration(
 		if err != nil {
 			return VariableConsiderationEstimate{}, fmt.Errorf("%w: %v", ErrInvalidVariableConsideration, err)
 		}
+		unroundedEstimated = weightedTotal
 
 	case MostLikelyAmount:
 		maxProb := decimal.NewFromInt(-1)
@@ -106,7 +132,9 @@ func EstimateVariableConsideration(
 			}
 		}
 		estimated = outcomes[selectedIdx].Amount
+		unroundedEstimated = estimated.Amount()
 	}
+	roundingAdjustment := estimated.Amount().Sub(unroundedEstimated)
 
 	finalAmount := estimated
 	if isConstrained {
@@ -122,26 +150,91 @@ func EstimateVariableConsideration(
 		finalAmount = constrainedLimit
 	}
 
-	if asOfDate.IsZero() {
-		asOfDate = time.Now().UTC()
+	result := VariableConsiderationEstimate{
+		Method:                   method,
+		Outcomes:                 append([]ConsiderationOutcome(nil), outcomes...),
+		EstimatedAmount:          estimated,
+		UnroundedEstimatedAmount: unroundedEstimated,
+		RoundingAdjustment:       roundingAdjustment,
+		IsConstrained:            isConstrained,
+		ConstrainedLimit:         constrainedLimit,
+		ConstraintReason:         constraintReason,
+		FinalAmount:              finalAmount,
+		AsOfDate:                 asOfDate,
 	}
-
-	return VariableConsiderationEstimate{
-		Method:           method,
-		Outcomes:         append([]ConsiderationOutcome(nil), outcomes...),
-		EstimatedAmount:  estimated,
-		IsConstrained:    isConstrained,
-		ConstrainedLimit: constrainedLimit,
-		ConstraintReason: constraintReason,
-		FinalAmount:      finalAmount,
-		AsOfDate:         asOfDate,
-	}, nil
+	if len(evidence) == 1 {
+		result.Source = strings.TrimSpace(evidence[0].Source)
+		result.EvidenceReference = strings.TrimSpace(evidence[0].EvidenceReference)
+		result.ReassessmentTrigger = strings.TrimSpace(evidence[0].ReassessmentTrigger)
+	}
+	return result, nil
 }
 
-// ReassessVariableConsideration updates the transaction price and reallocates across obligations
-// when new facts and circumstances warrant an update in variable consideration under IFRS 15.58.
+func (e VariableConsiderationEstimate) validateForAssessment() error {
+	if (e.Method != ExpectedValue && e.Method != MostLikelyAmount) || len(e.Outcomes) == 0 ||
+		e.AsOfDate.IsZero() || strings.TrimSpace(e.Source) == "" ||
+		strings.TrimSpace(e.EvidenceReference) == "" || strings.TrimSpace(e.ReassessmentTrigger) == "" {
+		return fmt.Errorf("%w: method, outcomes, date, source, evidence, and reassessment trigger are required", ErrInvalidVariableConsideration)
+	}
+	currency := e.Outcomes[0].Amount.Currency()
+	if currency == "" || e.EstimatedAmount.Currency() != currency || e.FinalAmount.Currency() != currency ||
+		e.EstimatedAmount.IsNegative() || e.FinalAmount.IsNegative() {
+		return fmt.Errorf("%w: outcome, estimate, and final amount currencies must match and amounts must be non-negative", ErrInvalidVariableConsideration)
+	}
+	probabilityTotal := decimal.Zero
+	weightedTotal := decimal.Zero
+	selected := e.Outcomes[0]
+	for i, outcome := range e.Outcomes {
+		if outcome.Amount.Currency() != currency || outcome.Amount.IsNegative() ||
+			outcome.Probability.IsNegative() || outcome.Probability.GreaterThan(decimal.NewFromInt(1)) {
+			return fmt.Errorf("%w: invalid outcome %d", ErrInvalidVariableConsideration, i)
+		}
+		probabilityTotal = probabilityTotal.Add(outcome.Probability)
+		weightedTotal = weightedTotal.Add(outcome.Amount.Amount().Mul(outcome.Probability))
+		if outcome.Probability.GreaterThan(selected.Probability) {
+			selected = outcome
+		}
+	}
+	if probabilityTotal.Sub(decimal.NewFromInt(1)).Abs().GreaterThan(decimal.RequireFromString("0.0001")) {
+		return ErrInvalidProbabilitySum
+	}
+	var expected types.Money
+	unroundedExpected := decimal.Zero
+	var err error
+	if e.Method == ExpectedValue {
+		unroundedExpected = weightedTotal
+		expected, err = types.NewMoney(unroundedExpected.RoundBank(types.CurrencyMinorUnit(currency)), currency)
+	} else {
+		expected = selected.Amount
+		unroundedExpected = selected.Amount.Amount()
+	}
+	if err != nil || !expected.Equal(e.EstimatedAmount) {
+		return fmt.Errorf("%w: estimated amount does not match supplied outcomes", ErrInvalidVariableConsideration)
+	}
+	if !e.UnroundedEstimatedAmount.Equal(unroundedExpected) ||
+		!e.RoundingAdjustment.Equal(expected.Amount().Sub(unroundedExpected)) {
+		return fmt.Errorf("%w: estimated amount rounding does not match supplied outcomes", ErrInvalidVariableConsideration)
+	}
+	if e.IsConstrained {
+		if e.ConstrainedLimit.Currency() != currency || e.ConstrainedLimit.IsNegative() ||
+			e.ConstrainedLimit.GreaterThan(e.EstimatedAmount) || strings.TrimSpace(e.ConstraintReason) == "" ||
+			!e.FinalAmount.Equal(e.ConstrainedLimit) {
+			return fmt.Errorf("%w: constrained estimate is inconsistent", ErrInvalidVariableConsideration)
+		}
+	} else if !e.FinalAmount.Equal(e.EstimatedAmount) {
+		return fmt.Errorf("%w: unconstrained final amount must equal the estimate", ErrInvalidVariableConsideration)
+	}
+	return nil
+}
+
+// ReassessVariableConsideration updates the transaction price and allocation
+// from a dated, evidenced estimate. The contract retains each prior estimate
+// and the movement from the immediately preceding estimate.
 func ReassessVariableConsideration(contract Contract, fixedPrice types.Money, newEstimate VariableConsiderationEstimate) (Contract, error) {
 	if err := contract.Validate(); err != nil {
+		return Contract{}, err
+	}
+	if err := newEstimate.validateForAssessment(); err != nil {
 		return Contract{}, err
 	}
 	currency := contract.Currency
@@ -150,6 +243,26 @@ func ReassessVariableConsideration(contract Contract, fixedPrice types.Money, ne
 	}
 	if newEstimate.FinalAmount.Currency() != currency || newEstimate.FinalAmount.IsNegative() {
 		return Contract{}, fmt.Errorf("%w: invalid variable consideration estimate", ErrInvalidVariableConsideration)
+	}
+	if history := contract.VariableConsiderationHistory; len(history) > 0 {
+		previous := history[len(history)-1]
+		if !newEstimate.AsOfDate.After(previous.AsOfDate) {
+			return Contract{}, fmt.Errorf("%w: reassessment date must be after the previous estimate", ErrInvalidVariableConsideration)
+		}
+		previousAmount := previous.FinalAmount
+		change, err := newEstimate.FinalAmount.Subtract(previousAmount)
+		if err != nil {
+			return Contract{}, err
+		}
+		newEstimate.PreviousFinalAmount = &previousAmount
+		newEstimate.ChangeFromPrevious = change
+	} else {
+		zero, err := types.Zero(currency)
+		if err != nil {
+			return Contract{}, err
+		}
+		newEstimate.PreviousFinalAmount = nil
+		newEstimate.ChangeFromPrevious = zero
 	}
 
 	updatedPrice, err := fixedPrice.Add(newEstimate.FinalAmount)
@@ -173,5 +286,32 @@ func ReassessVariableConsideration(contract Contract, fixedPrice types.Money, ne
 	contract.TransactionPrice = updatedPrice
 	contract.AllocatedPrices = newAllocations
 	contract.Status = ContractStatusModified
+	contract.VariableConsiderationHistory = append(
+		cloneVariableEstimateHistory(contract.VariableConsiderationHistory),
+		cloneVariableEstimate(newEstimate),
+	)
+	if err := contract.Validate(); err != nil {
+		return Contract{}, err
+	}
 	return cloneContract(contract), nil
+}
+
+func cloneVariableEstimate(estimate VariableConsiderationEstimate) VariableConsiderationEstimate {
+	estimate.Outcomes = append([]ConsiderationOutcome(nil), estimate.Outcomes...)
+	if estimate.PreviousFinalAmount != nil {
+		previous := *estimate.PreviousFinalAmount
+		estimate.PreviousFinalAmount = &previous
+	}
+	return estimate
+}
+
+func cloneVariableEstimateHistory(history []VariableConsiderationEstimate) []VariableConsiderationEstimate {
+	if history == nil {
+		return nil
+	}
+	cloned := make([]VariableConsiderationEstimate, len(history))
+	for i, estimate := range history {
+		cloned[i] = cloneVariableEstimate(estimate)
+	}
+	return cloned
 }

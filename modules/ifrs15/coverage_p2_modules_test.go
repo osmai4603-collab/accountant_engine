@@ -194,8 +194,14 @@ func TestP2IFRS15CompoundFactorAndEnterpriseBranches(t *testing.T) {
 		}
 	}
 	if result, err := EvaluatePrincipalVsAgent(PrincipalAgentInput{
-		ContractID: uuid.New(), Currency: "USD", AssessmentRef: "ref",
-		ControlsBeforeTrans: true, GrossConsideration: decimal.NewFromInt(100), SupplierCost: decimal.NewFromInt(60),
+		ContractID: uuid.New(), Currency: "USD", AssessmentRef: "ref", AssessmentSource: "host review",
+		AssessmentEffectiveDate:        time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC),
+		ControlsBeforeTransferEvidence: PrincipalAgentIndicatorEvidence{Applies: true, EvidenceReference: "control-ref"},
+		PrimaryResponsibilityEvidence:  PrincipalAgentIndicatorEvidence{Applies: true, EvidenceReference: "primary-ref"},
+		InventoryRiskEvidence:          PrincipalAgentIndicatorEvidence{Applies: false, EvidenceReference: "inventory-ref"},
+		PricingDiscretionEvidence:      PrincipalAgentIndicatorEvidence{Applies: false, EvidenceReference: "pricing-ref"},
+		HostDeterminedRole:             RolePrincipal, DeterminationRationale: "Host concludes the entity controls the service before transfer.",
+		GrossConsideration: decimal.NewFromInt(100), SupplierCost: decimal.NewFromInt(60),
 	}); err != nil || result.Role != RolePrincipal || !result.RecognizedRevenue.Equal(decimal.NewFromInt(100)) {
 		t.Fatalf("principal result = %+v %v", result, err)
 	}
@@ -211,7 +217,8 @@ func TestP2IFRS15CompoundFactorAndEnterpriseBranches(t *testing.T) {
 	}
 	if result, err := EvaluateIPLicense(IPLicenseInput{
 		ContractID: uuid.New(), Currency: "USD", LicenseType: IPLicenseRightToUse,
-		FixedFee: decimal.NewFromInt(100),
+		FixedFee: decimal.NewFromInt(100), AssessmentSource: "host review", AssessmentRef: "license-ref",
+		AssessmentEffectiveDate: time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC),
 	}); err != nil || result.RecognitionPattern != "point_in_time" {
 		t.Fatalf("right-to-use result = %+v %v", result, err)
 	}
@@ -334,16 +341,34 @@ func TestP2IFRS15ValidationAndReassessmentBranches(t *testing.T) {
 	if _, err := ReassessVariableConsideration(contract, invalidFixed, VariableConsiderationEstimate{}); err == nil {
 		t.Fatal("expected currency mismatch reassessment error")
 	}
-	if _, err := ReassessVariableConsideration(contract, zero, VariableConsiderationEstimate{FinalAmount: zero}); err == nil {
+	zeroEstimate, err := EstimateVariableConsideration(
+		ExpectedValue,
+		[]ConsiderationOutcome{{Amount: zero, Probability: decimal.NewFromInt(1)}},
+		false, zero, "", time.Date(2026, 6, 30, 0, 0, 0, 0, time.UTC),
+		VariableConsiderationEvidence{Source: "host-model", EvidenceReference: "zero-estimate", ReassessmentTrigger: "period-end"},
+	)
+	if err != nil {
+		t.Fatalf("zero estimate fixture: %v", err)
+	}
+	if _, err := ReassessVariableConsideration(contract, zero, zeroEstimate); err == nil {
 		t.Fatal("expected zero total reassessment error")
 	}
-	reassessed, err := ReassessVariableConsideration(contract, fixed, VariableConsiderationEstimate{FinalAmount: variable})
+	variableEstimate, err := EstimateVariableConsideration(
+		ExpectedValue,
+		[]ConsiderationOutcome{{Amount: variable, Probability: decimal.NewFromInt(1)}},
+		false, zero, "", time.Date(2026, 6, 30, 0, 0, 0, 0, time.UTC),
+		VariableConsiderationEvidence{Source: "host-model", EvidenceReference: "variable-estimate", ReassessmentTrigger: "period-end"},
+	)
+	if err != nil {
+		t.Fatalf("variable estimate fixture: %v", err)
+	}
+	reassessed, err := ReassessVariableConsideration(contract, fixed, variableEstimate)
 	if err != nil || !reassessed.TransactionPrice.Amount().Equal(decimal.NewFromInt(110)) {
 		t.Fatalf("reassessment = %+v %v", reassessed, err)
 	}
 	recognized := contract
 	recognized.RecognizedAmount = price
-	if _, err := ReassessVariableConsideration(recognized, zero, VariableConsiderationEstimate{FinalAmount: variable}); !errors.Is(err, ErrRecognitionExceeded) {
+	if _, err := ReassessVariableConsideration(recognized, zero, variableEstimate); !errors.Is(err, ErrRecognitionExceeded) {
 		t.Fatalf("recognized above updated price = %v", err)
 	}
 }

@@ -1,6 +1,7 @@
 package ifrs15
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -95,22 +96,73 @@ func TestR2NewAssessedContractAdditionalBranches(t *testing.T) {
 	variableOnly := valid
 	variableOnly.FixedTransactionPrice = false
 	variableOnly.HasVariableConsideration = true
-	variableOnly.VariableEstimate = &VariableConsiderationEstimate{FinalAmount: testMoney(t, "1000", "USD")}
+	variableOnlyEstimate, err := EstimateVariableConsideration(
+		MostLikelyAmount,
+		[]ConsiderationOutcome{{Amount: testMoney(t, "1000", "USD"), Probability: decimal.NewFromInt(1)}},
+		false, testMoney(t, "0", "USD"), "", time.Date(2026, 6, 30, 0, 0, 0, 0, time.UTC),
+	)
+	if err != nil {
+		t.Fatalf("variable-only estimate: %v", err)
+	}
+	variableOnly.VariableEstimate = &variableOnlyEstimate
 	if contract, err := NewAssessedContract(variableOnly); err != nil || !contract.TransactionPrice.Amount().Equal(decimal.NewFromInt(1000)) {
 		t.Fatalf("variable-only price = %+v, %v", contract, err)
 	}
 
 	variablePlusFixed := valid
 	variablePlusFixed.HasVariableConsideration = true
-	variablePlusFixed.VariableEstimate = &VariableConsiderationEstimate{FinalAmount: testMoney(t, "50", "USD")}
+	variablePlusFixedEstimate, err := EstimateVariableConsideration(
+		MostLikelyAmount,
+		[]ConsiderationOutcome{{Amount: testMoney(t, "50", "USD"), Probability: decimal.NewFromInt(1)}},
+		false, testMoney(t, "0", "USD"), "", time.Date(2026, 6, 30, 0, 0, 0, 0, time.UTC),
+	)
+	if err != nil {
+		t.Fatalf("variable-plus-fixed estimate: %v", err)
+	}
+	variablePlusFixed.VariableEstimate = &variablePlusFixedEstimate
 	if contract, err := NewAssessedContract(variablePlusFixed); err != nil || !contract.TransactionPrice.Amount().Equal(decimal.NewFromInt(1050)) {
 		t.Fatalf("variable-plus-fixed price = %+v, %v", contract, err)
+	}
+	variableContract, err := NewAssessedContract(variablePlusFixed)
+	if err != nil {
+		t.Fatalf("variable contract with evidence = %v", err)
+	}
+	store := NewInMemoryContractStore()
+	companyID := uuid.New()
+	if err := store.SaveContract(context.Background(), companyID, variableContract); err != nil {
+		t.Fatalf("save variable contract: %v", err)
+	}
+	recovered, err := store.GetContract(context.Background(), companyID, variableContract.ID)
+	if err != nil || len(recovered.VariableConsiderationHistory) != 1 ||
+		recovered.VariableConsiderationHistory[0].Source != variablePlusFixed.AssessmentSource {
+		t.Fatalf("stored variable estimate history = %+v, %v", recovered.VariableConsiderationHistory, err)
+	}
+	recovered.VariableConsiderationHistory[0].Outcomes[0].Amount = testMoney(t, "999", "USD")
+	reloaded, err := store.GetContract(context.Background(), companyID, variableContract.ID)
+	if err != nil || !reloaded.VariableConsiderationHistory[0].Outcomes[0].Amount.Amount().Equal(decimal.NewFromInt(50)) {
+		t.Fatalf("caller mutation changed stored variable history: %+v, %v", reloaded.VariableConsiderationHistory, err)
+	}
+	variableAndFinancing := variablePlusFixed
+	variableAndFinancing.HasSignificantFinancing = true
+	if _, err := NewAssessedContract(variableAndFinancing); !errors.Is(err, ErrVariableFinancingCombinationUnsupported) {
+		t.Fatalf("combined variable consideration and financing = %v", err)
 	}
 
 	withFinancing := valid
 	withFinancing.HasSignificantFinancing = true
-	withFinancing.FinancingComponent = &FinancingComponent{TransactionPrice: testMoney(t, "900", "USD")}
-	if contract, err := NewAssessedContract(withFinancing); err != nil || !contract.TransactionPrice.Amount().Equal(decimal.NewFromInt(900)) {
-		t.Fatalf("financing price = %+v, %v", contract, err)
+	financingComponent, err := CalculateFinancingComponent(
+		withFinancing.ContractID, testMoney(t, "1000", "USD"), decimal.RequireFromString("0.10"),
+		time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2028, 1, 1, 0, 0, 0, 0, time.UTC), EntityFinancing,
+	)
+	if err != nil {
+		t.Fatalf("financing component fixture: %v", err)
+	}
+	financingComponent.RateSource = "host-market-rate-source"
+	financingComponent.RateEvidenceReference = "RATE-2026-01"
+	withFinancing.FinancingComponent = &financingComponent
+	if contract, err := NewAssessedContract(withFinancing); err != nil ||
+		!contract.TransactionPrice.Equal(financingComponent.TransactionPrice) ||
+		contract.InitialFinancingComponent == nil || contract.InitialFinancingComponent.RateEvidenceReference != "RATE-2026-01" {
+		t.Fatalf("financing price and provenance = %+v, %v", contract, err)
 	}
 }

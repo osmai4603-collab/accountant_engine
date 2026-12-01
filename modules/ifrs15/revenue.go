@@ -1,9 +1,11 @@
 package ifrs15
 
 import (
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -52,17 +54,40 @@ type PerformanceObligation struct {
 	EndDate            time.Time
 }
 
+// ContractAssessmentProvenance identifies the host evidence used to approve
+// the contract assessment. The module records the reference; it does not
+// replace the host's legal or accounting judgment.
+type ContractAssessmentProvenance struct {
+	Source            string    `json:"source"`
+	EvidenceReference string    `json:"evidence_reference"`
+	EffectiveDate     time.Time `json:"effective_date"`
+}
+
 type Contract struct {
-	ID               uuid.UUID                 `json:"id"`
-	CustomerID       uuid.UUID                 `json:"customer_id"`
-	Currency         string                    `json:"currency"`
-	TransactionPrice types.Money               `json:"transaction_price"`
-	Obligations      []PerformanceObligation   `json:"obligations"`
-	AllocatedPrices  map[uuid.UUID]types.Money `json:"allocated_prices"`
-	BilledAmount     types.Money               `json:"billed_amount"`
-	RecognizedAmount types.Money               `json:"recognized_amount"`
-	Status           ContractStatus            `json:"status,omitempty"`
-	RecognizedPrices map[uuid.UUID]types.Money `json:"recognized_prices,omitempty"`
+	ID                           uuid.UUID                       `json:"id"`
+	CustomerID                   uuid.UUID                       `json:"customer_id"`
+	Currency                     string                          `json:"currency"`
+	TransactionPrice             types.Money                     `json:"transaction_price"`
+	Obligations                  []PerformanceObligation         `json:"obligations"`
+	AllocatedPrices              map[uuid.UUID]types.Money       `json:"allocated_prices"`
+	BilledAmount                 types.Money                     `json:"billed_amount"`
+	RecognizedAmount             types.Money                     `json:"recognized_amount"`
+	Status                       ContractStatus                  `json:"status,omitempty"`
+	RecognizedPrices             map[uuid.UUID]types.Money       `json:"recognized_prices,omitempty"`
+	Assessment                   *ContractAssessmentProvenance   `json:"assessment,omitempty"`
+	VariableConsiderationHistory []VariableConsiderationEstimate `json:"variable_consideration_history,omitempty"`
+	InitialFinancingComponent    *FinancingComponent             `json:"initial_financing_component,omitempty"`
+	ModificationHistory          []ContractModificationRecord    `json:"modification_history,omitempty"`
+	RecognitionEventHistory      []RecognitionEventRecord        `json:"recognition_event_history,omitempty"`
+}
+
+// RecognitionEventRecord is the durable idempotency receipt for a posted
+// satisfaction event. A restarted workflow can return a replay without
+// recognizing or posting the event again.
+type RecognitionEventRecord struct {
+	EventID     uuid.UUID            `json:"event_id"`
+	PayloadHash string               `json:"payload_hash"`
+	Entry       journal.JournalEntry `json:"entry"`
 }
 
 type RevenueScheduleEntry struct {
@@ -149,6 +174,124 @@ func (c Contract) Validate() error {
 		len(c.Obligations) == 0 || len(c.AllocatedPrices) != len(c.Obligations) {
 		return ErrInvalidContract
 	}
+	if c.Assessment != nil && (strings.TrimSpace(c.Assessment.Source) == "" ||
+		strings.TrimSpace(c.Assessment.EvidenceReference) == "" || c.Assessment.EffectiveDate.IsZero()) {
+		return ErrInvalidContract
+	}
+	for i, estimate := range c.VariableConsiderationHistory {
+		if err := estimate.validateForAssessment(); err != nil || estimate.FinalAmount.Currency() != c.Currency {
+			return ErrInvalidContract
+		}
+		if c.Assessment != nil && estimate.AsOfDate.Before(c.Assessment.EffectiveDate) {
+			return ErrInvalidContract
+		}
+		zero, err := types.Zero(c.Currency)
+		if err != nil {
+			return err
+		}
+		if i == 0 {
+			if estimate.PreviousFinalAmount != nil || !estimate.ChangeFromPrevious.Equal(zero) {
+				return ErrInvalidContract
+			}
+			continue
+		}
+		previous := c.VariableConsiderationHistory[i-1]
+		if !estimate.AsOfDate.After(previous.AsOfDate) || estimate.PreviousFinalAmount == nil ||
+			!estimate.PreviousFinalAmount.Equal(previous.FinalAmount) {
+			return ErrInvalidContract
+		}
+		expectedChange, err := estimate.FinalAmount.Subtract(previous.FinalAmount)
+		if err != nil || !estimate.ChangeFromPrevious.Equal(expectedChange) {
+			return ErrInvalidContract
+		}
+	}
+	if c.InitialFinancingComponent != nil {
+		if err := c.InitialFinancingComponent.validateForContract(c.ID, c.Currency); err != nil {
+			return ErrInvalidContract
+		}
+	}
+	seenModifications := make(map[uuid.UUID]struct{}, len(c.ModificationHistory))
+	for i, record := range c.ModificationHistory {
+		mod := record.Modification
+		if mod.ID == uuid.Nil || mod.ContractID != c.ID || mod.Date.IsZero() ||
+			strings.TrimSpace(mod.Description) == "" || strings.TrimSpace(mod.AssessmentSource) == "" ||
+			strings.TrimSpace(mod.EvidenceReference) == "" || record.ResultingContractID == uuid.Nil ||
+			record.PreviousTransactionPrice.Currency() != c.Currency || !record.PreviousTransactionPrice.Amount().IsPositive() ||
+			record.NewTransactionPrice.Currency() != c.Currency || !record.NewTransactionPrice.Amount().IsPositive() ||
+			record.RecognizedAmountBefore.Currency() != c.Currency || record.RecognizedAmountBefore.IsNegative() ||
+			record.RecognizedAmountAfter.Currency() != c.Currency || record.RecognizedAmountAfter.IsNegative() ||
+			(record.Modification.Type != ModificationSeparateContract && record.Modification.Type != ModificationProspective &&
+				record.Modification.Type != ModificationCumulativeCatchUp) {
+			return ErrInvalidContract
+		}
+		if _, exists := seenModifications[mod.ID]; exists {
+			return ErrInvalidContract
+		}
+		if i > 0 {
+			previous := c.ModificationHistory[i-1]
+			if !mod.Date.After(previous.Modification.Date) ||
+				(!previous.ReversedAt.IsZero() && !mod.Date.After(previous.ReversedAt)) {
+				return ErrInvalidContract
+			}
+		}
+		seenModifications[mod.ID] = struct{}{}
+		if mod.UpdatedProgress != nil {
+			if mod.UpdatedProgress.IsNegative() || mod.UpdatedProgress.GreaterThan(decimal.NewFromInt(1)) {
+				return ErrInvalidContract
+			}
+		}
+		if mod.AdditionalPrice.Currency() != c.Currency || mod.AdditionalPrice.IsNegative() ||
+			(mod.Type == ModificationCumulativeCatchUp && mod.UpdatedProgress == nil) ||
+			(mod.Type != ModificationCumulativeCatchUp && mod.UpdatedProgress != nil) ||
+			(mod.Type == ModificationSeparateContract && record.ResultingContractID == c.ID) ||
+			(mod.Type != ModificationSeparateContract && record.ResultingContractID != c.ID) {
+			return ErrInvalidContract
+		}
+		if mod.Type == ModificationSeparateContract && len(mod.AdditionalObligations) == 0 {
+			return ErrInvalidContract
+		}
+		if len(record.PreviousObligations) == 0 ||
+			len(record.PreviousAllocatedPrices) != len(record.PreviousObligations) ||
+			len(record.PreviousRecognizedPrices) != len(record.PreviousObligations) ||
+			len(record.NewObligations) == 0 ||
+			len(record.NewAllocatedPrices) != len(record.NewObligations) ||
+			len(record.NewRecognizedPrices) != len(record.NewObligations) ||
+			record.BilledAmountBefore.Currency() != c.Currency || record.BilledAmountBefore.IsNegative() {
+			return ErrInvalidContract
+		}
+		previousAllocatedTotal, previousRecognizedTotal, err := validateModificationSnapshot(
+			record.PreviousObligations, record.PreviousAllocatedPrices, record.PreviousRecognizedPrices, c.Currency,
+		)
+		if err != nil || !previousAllocatedTotal.Equal(record.PreviousTransactionPrice.Amount()) ||
+			previousRecognizedTotal.GreaterThan(record.RecognizedAmountBefore.Amount()) {
+			return ErrInvalidContract
+		}
+		newAllocatedTotal, newRecognizedTotal, err := validateModificationSnapshot(
+			record.NewObligations, record.NewAllocatedPrices, record.NewRecognizedPrices, c.Currency,
+		)
+		if err != nil || !newAllocatedTotal.Equal(record.NewTransactionPrice.Amount()) ||
+			newRecognizedTotal.GreaterThan(record.RecognizedAmountAfter.Amount()) {
+			return ErrInvalidContract
+		}
+		if !record.ReversedAt.IsZero() {
+			catchUpDelta := record.RecognizedAmountAfter.Amount().Sub(record.RecognizedAmountBefore.Amount())
+			if !record.ReversedAt.After(mod.Date) || strings.TrimSpace(record.ReversalSource) == "" ||
+				strings.TrimSpace(record.ReversalEvidenceReference) == "" ||
+				(mod.Type == ModificationCumulativeCatchUp && catchUpDelta.IsZero() && record.ReversalJournalEntryID != uuid.Nil) ||
+				(mod.Type == ModificationCumulativeCatchUp && !catchUpDelta.IsZero() && record.ReversalJournalEntryID == uuid.Nil) ||
+				(mod.Type == ModificationProspective && record.ReversalJournalEntryID != uuid.Nil) {
+				return ErrInvalidContract
+			}
+		} else if record.ReversalSource != "" || record.ReversalEvidenceReference != "" || record.ReversalJournalEntryID != uuid.Nil {
+			return ErrInvalidContract
+		}
+		for _, obligation := range mod.AdditionalObligations {
+			if obligation.ID == uuid.Nil || obligation.Description == "" || obligation.StandalonePrice.Currency() != c.Currency ||
+				!obligation.StandalonePrice.Amount().IsPositive() {
+				return ErrInvalidContract
+			}
+		}
+	}
 	if c.BilledAmount.Currency() != c.Currency || c.RecognizedAmount.Currency() != c.Currency ||
 		c.BilledAmount.IsNegative() || c.RecognizedAmount.IsNegative() {
 		return ErrInvalidContract
@@ -193,6 +336,21 @@ func (c Contract) Validate() error {
 		c.Status != ContractStatusActive && c.Status != ContractStatusModified &&
 		c.Status != ContractStatusSatisfied {
 		return ErrInvalidContract
+	}
+	seenRecognitionEvents := make(map[uuid.UUID]struct{}, len(c.RecognitionEventHistory))
+	for _, event := range c.RecognitionEventHistory {
+		if event.EventID == uuid.Nil || len(event.PayloadHash) != 64 ||
+			uuid.UUID(event.Entry.ID) == uuid.Nil || event.Entry.ReferenceID != event.EventID.String() ||
+			event.Entry.SourceModule != "ifrs15" {
+			return ErrInvalidContract
+		}
+		if _, err := hex.DecodeString(event.PayloadHash); err != nil {
+			return ErrInvalidContract
+		}
+		if _, exists := seenRecognitionEvents[event.EventID]; exists {
+			return ErrInvalidContract
+		}
+		seenRecognitionEvents[event.EventID] = struct{}{}
 	}
 	return nil
 }
@@ -407,17 +565,128 @@ func dateOnly(value time.Time) time.Time {
 
 func cloneContract(contract Contract) Contract {
 	contract.Obligations = append([]PerformanceObligation(nil), contract.Obligations...)
-	allocations := make(map[uuid.UUID]types.Money, len(contract.AllocatedPrices))
-	for id, amount := range contract.AllocatedPrices {
-		allocations[id] = amount
+	contract.VariableConsiderationHistory = cloneVariableEstimateHistory(contract.VariableConsiderationHistory)
+	contract.ModificationHistory = cloneModificationHistory(contract.ModificationHistory)
+	contract.RecognitionEventHistory = cloneRecognitionEventHistory(contract.RecognitionEventHistory)
+	if contract.InitialFinancingComponent != nil {
+		component := *contract.InitialFinancingComponent
+		component.Schedule = append([]FinancingSchedulePeriod(nil), component.Schedule...)
+		contract.InitialFinancingComponent = &component
 	}
-	contract.AllocatedPrices = allocations
+	if contract.Assessment != nil {
+		assessment := *contract.Assessment
+		contract.Assessment = &assessment
+	}
+	contract.AllocatedPrices = cloneMoneyMap(contract.AllocatedPrices)
 	if contract.RecognizedPrices != nil {
-		rec := make(map[uuid.UUID]types.Money, len(contract.RecognizedPrices))
-		for id, amount := range contract.RecognizedPrices {
-			rec[id] = amount
-		}
-		contract.RecognizedPrices = rec
+		contract.RecognizedPrices = cloneMoneyMap(contract.RecognizedPrices)
 	}
 	return contract
+}
+
+func cloneRecognitionEventHistory(history []RecognitionEventRecord) []RecognitionEventRecord {
+	if history == nil {
+		return nil
+	}
+	cloned := append([]RecognitionEventRecord(nil), history...)
+	for i := range cloned {
+		cloned[i].Entry = cloned[i].Entry.Clone()
+	}
+	return cloned
+}
+
+func cloneContractModification(modification ContractModification) ContractModification {
+	modification.AdditionalObligations = append([]PerformanceObligation(nil), modification.AdditionalObligations...)
+	if modification.UpdatedProgress != nil {
+		progress := *modification.UpdatedProgress
+		modification.UpdatedProgress = &progress
+	}
+	return modification
+}
+
+func cloneModificationHistory(history []ContractModificationRecord) []ContractModificationRecord {
+	if history == nil {
+		return nil
+	}
+	cloned := make([]ContractModificationRecord, len(history))
+	copy(cloned, history)
+	for i := range cloned {
+		cloned[i].Modification = cloneContractModification(cloned[i].Modification)
+		cloned[i].PreviousObligations = append([]PerformanceObligation(nil), cloned[i].PreviousObligations...)
+		cloned[i].PreviousAllocatedPrices = cloneMoneyMap(cloned[i].PreviousAllocatedPrices)
+		cloned[i].PreviousRecognizedPrices = cloneMoneyMap(cloned[i].PreviousRecognizedPrices)
+		cloned[i].NewObligations = append([]PerformanceObligation(nil), cloned[i].NewObligations...)
+		cloned[i].NewAllocatedPrices = cloneMoneyMap(cloned[i].NewAllocatedPrices)
+		cloned[i].NewRecognizedPrices = cloneMoneyMap(cloned[i].NewRecognizedPrices)
+	}
+	return cloned
+}
+
+func cloneMoneyMap(values map[uuid.UUID]types.Money) map[uuid.UUID]types.Money {
+	if values == nil {
+		return nil
+	}
+	cloned := make(map[uuid.UUID]types.Money, len(values))
+	for id, amount := range values {
+		cloned[id] = amount
+	}
+	return cloned
+}
+
+func sameMoneyMap(left, right map[uuid.UUID]types.Money) bool {
+	if len(left) != len(right) {
+		return false
+	}
+	for id, amount := range left {
+		other, ok := right[id]
+		if !ok || !amount.Equal(other) {
+			return false
+		}
+	}
+	return true
+}
+
+func sameObligations(left, right []PerformanceObligation) bool {
+	if len(left) != len(right) {
+		return false
+	}
+	byID := make(map[uuid.UUID]PerformanceObligation, len(right))
+	for _, obligation := range right {
+		byID[obligation.ID] = obligation
+	}
+	for _, obligation := range left {
+		other, ok := byID[obligation.ID]
+		if !ok || obligation.Description != other.Description ||
+			obligation.RecognitionPattern != other.RecognitionPattern ||
+			!obligation.StartDate.Equal(other.StartDate) || !obligation.EndDate.Equal(other.EndDate) ||
+			!obligation.StandalonePrice.Equal(other.StandalonePrice) {
+			return false
+		}
+	}
+	return true
+}
+
+func validateModificationSnapshot(
+	obligations []PerformanceObligation,
+	allocatedPrices, recognizedPrices map[uuid.UUID]types.Money,
+	currency string,
+) (decimal.Decimal, decimal.Decimal, error) {
+	allocatedTotal, recognizedTotal := decimal.Zero, decimal.Zero
+	seen := make(map[uuid.UUID]struct{}, len(obligations))
+	for _, obligation := range obligations {
+		allocated, allocatedOK := allocatedPrices[obligation.ID]
+		recognized, recognizedOK := recognizedPrices[obligation.ID]
+		if obligation.ID == uuid.Nil || !allocatedOK || !recognizedOK ||
+			allocated.Currency() != currency || allocated.IsNegative() ||
+			recognized.Currency() != currency || recognized.IsNegative() || recognized.GreaterThan(allocated) {
+			return decimal.Zero, decimal.Zero, ErrInvalidContract
+		}
+		if _, exists := seen[obligation.ID]; exists {
+			return decimal.Zero, decimal.Zero, ErrInvalidContract
+		}
+		seen[obligation.ID] = struct{}{}
+		allocatedTotal = allocatedTotal.Add(allocated.Amount())
+		recognizedTotal = recognizedTotal.Add(recognized.Amount())
+	}
+	return allocatedTotal, recognizedTotal, nil
 }

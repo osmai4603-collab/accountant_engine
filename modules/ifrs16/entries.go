@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/osmai4603-collab/accounting_engine/pkg/api/v1/journal"
 	"github.com/osmai4603-collab/accounting_engine/pkg/api/v1/types"
+	"github.com/shopspring/decimal"
 )
 
 var (
@@ -65,6 +66,7 @@ type LeaseAccounts struct {
 	DepreciationExpense     uuid.UUID `json:"depreciation_expense"`
 	AccumulatedDepreciation uuid.UUID `json:"accumulated_depreciation"`
 	ModificationGain        uuid.UUID `json:"modification_gain"`
+	ModificationLoss        uuid.UUID `json:"modification_loss"`
 	TerminationGain         uuid.UUID `json:"termination_gain"`
 	TerminationLoss         uuid.UUID `json:"termination_loss"`
 }
@@ -113,6 +115,17 @@ func (b *EntryBuilder) BuildModificationEntry(
 	return buildModificationEntry(result, accounts, companyID, journalID, createdBy)
 }
 
+func (b *EntryBuilder) BuildReassessmentEntry(
+	ctx context.Context, result LeaseReassessmentResult, companyID, journalID uuid.UUID,
+	mappingID, createdBy string,
+) (journal.JournalEntry, error) {
+	accounts, err := b.resolve(ctx, companyID, mappingID)
+	if err != nil {
+		return journal.JournalEntry{}, err
+	}
+	return buildReassessmentEntry(result, accounts, companyID, journalID, createdBy)
+}
+
 func (b *EntryBuilder) BuildTerminationEntry(
 	ctx context.Context, result TerminationResult, companyID, journalID uuid.UUID,
 	mappingID, createdBy string,
@@ -150,6 +163,14 @@ func BuildModificationEntry(
 	result ModificationResult, accounts LeaseAccounts, companyID, journalID uuid.UUID, createdBy string,
 ) (journal.JournalEntry, error) {
 	return buildModificationEntry(result, accounts, companyID, journalID, createdBy)
+}
+
+// BuildReassessmentEntry creates a balanced draft with a reassessment-specific
+// idempotency operation, distinct from contractual modifications.
+func BuildReassessmentEntry(
+	result LeaseReassessmentResult, accounts LeaseAccounts, companyID, journalID uuid.UUID, createdBy string,
+) (journal.JournalEntry, error) {
+	return buildReassessmentEntry(result, accounts, companyID, journalID, createdBy)
 }
 
 // BuildTerminationEntry creates a draft for derecognition and early-termination settlement.
@@ -254,6 +275,22 @@ func buildDepreciationEntry(
 func buildModificationEntry(
 	result ModificationResult, accounts LeaseAccounts, companyID, journalID uuid.UUID, createdBy string,
 ) (journal.JournalEntry, error) {
+	return buildLeaseRemeasurementEntry(result, accounts, companyID, journalID, createdBy, "modification")
+}
+
+func buildReassessmentEntry(
+	result LeaseReassessmentResult, accounts LeaseAccounts, companyID, journalID uuid.UUID, createdBy string,
+) (journal.JournalEntry, error) {
+	if strings.TrimSpace(result.Assessment.EventReference) == "" ||
+		strings.TrimSpace(result.Assessment.EventReference) != strings.TrimSpace(result.Measurement.ModificationReference) {
+		return journal.JournalEntry{}, ErrInvalidReassessmentEvidence
+	}
+	return buildLeaseRemeasurementEntry(result.Measurement, accounts, companyID, journalID, createdBy, "reassessment")
+}
+
+func buildLeaseRemeasurementEntry(
+	result ModificationResult, accounts LeaseAccounts, companyID, journalID uuid.UUID, createdBy, operationType string,
+) (journal.JournalEntry, error) {
 	if strings.TrimSpace(result.LeaseReference) == "" {
 		return journal.JournalEntry{}, ErrLeaseReferenceRequired
 	}
@@ -261,39 +298,54 @@ func buildModificationEntry(
 		accounts.LeaseLiability == uuid.Nil || accounts.ROUAsset == uuid.Nil {
 		return journal.JournalEntry{}, ErrInvalidAccounts
 	}
-	delta := result.LiabilityAdjustment.Amount()
-	if delta.IsZero() {
+	liabilityDelta := result.LiabilityAdjustment.Amount()
+	rouDelta := result.ROUAdjustment.Amount()
+	if liabilityDelta.IsZero() && rouDelta.IsZero() {
+		return journal.JournalEntry{}, ErrInvalidCarrying
+	}
+	netGainLoss := rouDelta.Sub(liabilityDelta)
+	wantGain := decimal.Max(netGainLoss, decimal.Zero)
+	wantLoss := decimal.Max(netGainLoss.Neg(), decimal.Zero)
+	if !result.ModificationGain.Amount().Equal(wantGain) || !result.ModificationLoss.Amount().Equal(wantLoss) {
 		return journal.JournalEntry{}, ErrInvalidCarrying
 	}
 	lines := make([]journal.EntryLine, 0, 3)
-	if delta.IsPositive() {
-		lines = append(lines,
-			debitLine(accounts.ROUAsset, result.ROUAdjustment, nil),
-			creditLine(accounts.LeaseLiability, result.LiabilityAdjustment, nil),
-		)
-	} else {
-		reduction, err := types.NewMoney(delta.Abs(), result.LiabilityAdjustment.Currency())
+	if liabilityDelta.IsPositive() {
+		lines = append(lines, creditLine(accounts.LeaseLiability, result.LiabilityAdjustment, nil))
+	} else if liabilityDelta.IsNegative() {
+		reduction, err := types.NewMoney(liabilityDelta.Abs(), result.LiabilityAdjustment.Currency())
 		if err != nil {
 			return journal.JournalEntry{}, err
 		}
 		lines = append(lines, debitLine(accounts.LeaseLiability, reduction, nil))
-		if result.ROUAdjustment.Amount().IsNegative() {
-			rouReduction, err := types.NewMoney(result.ROUAdjustment.Amount().Abs(), result.ROUAdjustment.Currency())
-			if err != nil {
-				return journal.JournalEntry{}, err
-			}
-			lines = append(lines, creditLine(accounts.ROUAsset, rouReduction, nil))
+	}
+	if rouDelta.IsPositive() {
+		lines = append(lines, debitLine(accounts.ROUAsset, result.ROUAdjustment, nil))
+	} else if rouDelta.IsNegative() {
+		rouReduction, err := types.NewMoney(rouDelta.Abs(), result.ROUAdjustment.Currency())
+		if err != nil {
+			return journal.JournalEntry{}, err
 		}
-		if result.ModificationGain.Amount().IsPositive() {
-			if accounts.ModificationGain == uuid.Nil {
-				return journal.JournalEntry{}, ErrInvalidAccounts
-			}
-			lines = append(lines, creditLine(accounts.ModificationGain, result.ModificationGain, nil))
+		lines = append(lines, creditLine(accounts.ROUAsset, rouReduction, nil))
+	}
+	if result.ModificationGain.Amount().IsPositive() {
+		if accounts.ModificationGain == uuid.Nil {
+			return journal.JournalEntry{}, ErrInvalidAccounts
 		}
+		lines = append(lines, creditLine(accounts.ModificationGain, result.ModificationGain, nil))
+	}
+	if result.ModificationLoss.Amount().IsPositive() {
+		if accounts.ModificationLoss == uuid.Nil {
+			return journal.JournalEntry{}, ErrInvalidAccounts
+		}
+		lines = append(lines, debitLine(accounts.ModificationLoss, result.ModificationLoss, nil))
 	}
 	entry, err := newLeaseEntry(result.EffectiveDate, companyID, journalID, createdBy, lines)
-	return identifyEntry(entry, result.LeaseReference,
-		"modification:"+result.EffectiveDate.Format("2006-01-02"), err)
+	operation := operationType + ":" + result.EffectiveDate.Format("2006-01-02")
+	if strings.TrimSpace(result.ModificationReference) != "" {
+		operation += ":" + strings.TrimSpace(result.ModificationReference)
+	}
+	return identifyEntry(entry, result.LeaseReference, operation, err)
 }
 
 // buildTerminationEntry creates a draft for derecognition and early-termination settlement.
@@ -335,8 +387,12 @@ func buildTerminationEntry(
 		lines = append(lines, creditLine(accounts.TerminationGain, result.TerminationGainLoss, nil))
 	}
 	entry, err := newLeaseEntry(result.EffectiveDate, companyID, journalID, createdBy, lines)
+	operation := "termination:" + result.EffectiveDate.Format("2006-01-02")
+	if strings.TrimSpace(result.TerminationReference) != "" {
+		operation += ":" + strings.TrimSpace(result.TerminationReference)
+	}
 	return identifyEntry(entry, result.LeaseReference,
-		"termination:"+result.EffectiveDate.Format("2006-01-02"), err)
+		operation, err)
 }
 
 // identifyEntry stamps deterministic identity and traceability on a draft. The

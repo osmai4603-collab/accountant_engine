@@ -3,6 +3,7 @@ package ifrs15
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -38,30 +39,64 @@ type FinancingSchedulePeriod struct {
 }
 
 type FinancingComponent struct {
-	ContractID         uuid.UUID                 `json:"contract_id"`
-	Type               FinancingType             `json:"type"`
-	NominalAmount      types.Money               `json:"nominal_amount"`
-	DiscountRate       decimal.Decimal           `json:"discount_rate"` // Annual discount rate (e.g. 0.06 for 6%)
-	TransferDate       time.Time                 `json:"transfer_date"`
-	PaymentDate        time.Time                 `json:"payment_date"`
-	DurationDays       int                       `json:"duration_days"`
-	PracticalExpedient bool                      `json:"practical_expedient"`
-	TransactionPrice   types.Money               `json:"transaction_price"` // Revenue recognized upon transfer
-	TotalInterest      types.Money               `json:"total_interest"`
-	Schedule           []FinancingSchedulePeriod `json:"schedule"`
+	ContractID            uuid.UUID                 `json:"contract_id"`
+	Type                  FinancingType             `json:"type"`
+	NominalAmount         types.Money               `json:"nominal_amount"`
+	DiscountRate          decimal.Decimal           `json:"discount_rate"` // Annual discount rate (e.g. 0.06 for 6%)
+	TransferDate          time.Time                 `json:"transfer_date"`
+	PaymentDate           time.Time                 `json:"payment_date"`
+	RateSource            string                    `json:"rate_source,omitempty"`
+	RateEvidenceReference string                    `json:"rate_evidence_reference,omitempty"`
+	DurationDays          int                       `json:"duration_days"`
+	PracticalExpedient    bool                      `json:"practical_expedient"`
+	TransactionPrice      types.Money               `json:"transaction_price"` // Revenue recognized upon transfer
+	TotalInterest         types.Money               `json:"total_interest"`
+	Schedule              []FinancingSchedulePeriod `json:"schedule"`
 }
 
-// IsPracticalExpedientApplicable checks whether the practical expedient under IFRS 15.63 applies
-// (period between performance obligation transfer and payment is one year or less, i.e. <= 365 days).
-func IsPracticalExpedientApplicable(transferDate, paymentDate time.Time) bool {
-	t1 := dateOnly(transferDate)
-	t2 := dateOnly(paymentDate)
-	diff := t2.Sub(t1)
-	if diff < 0 {
-		diff = -diff
+func (f FinancingComponent) validateForContract(contractID uuid.UUID, currency string) error {
+	if f.ContractID != contractID || f.NominalAmount.Currency() != currency ||
+		f.TransactionPrice.Currency() != currency || f.TransferDate.IsZero() || f.PaymentDate.IsZero() ||
+		strings.TrimSpace(f.RateSource) == "" || strings.TrimSpace(f.RateEvidenceReference) == "" {
+		return ErrInvalidFinancingComponent
 	}
-	days := int(diff.Hours() / 24)
-	return days <= 365
+	if f.Type != CustomerFinancing && f.Type != EntityFinancing {
+		return ErrInvalidFinancingComponent
+	}
+	calculated, err := CalculateFinancingComponent(
+		f.ContractID, f.NominalAmount, f.DiscountRate, f.TransferDate, f.PaymentDate, f.Type,
+	)
+	if err != nil || !calculated.TransactionPrice.Equal(f.TransactionPrice) ||
+		!calculated.TotalInterest.Equal(f.TotalInterest) || calculated.PracticalExpedient != f.PracticalExpedient ||
+		calculated.DurationDays != f.DurationDays || len(calculated.Schedule) != len(f.Schedule) {
+		return ErrInvalidFinancingComponent
+	}
+	for i, expected := range calculated.Schedule {
+		actual := f.Schedule[i]
+		if actual.PeriodNumber != expected.PeriodNumber ||
+			!actual.StartDate.Equal(expected.StartDate) || !actual.EndDate.Equal(expected.EndDate) ||
+			!actual.BeginningAmount.Equal(expected.BeginningAmount) ||
+			!actual.InterestAmount.Equal(expected.InterestAmount) ||
+			!actual.EndingAmount.Equal(expected.EndingAmount) {
+			return ErrInvalidFinancingComponent
+		}
+	}
+	return nil
+}
+
+// IsPracticalExpedientApplicable checks whether the period between transfer
+// and payment is one calendar year or less, as required by the host-selected
+// practical-expedient policy under IFRS 15.63.
+func IsPracticalExpedientApplicable(transferDate, paymentDate time.Time) bool {
+	if transferDate.IsZero() || paymentDate.IsZero() {
+		return false
+	}
+	start := dateOnly(transferDate)
+	end := dateOnly(paymentDate)
+	if start.After(end) {
+		start, end = end, start
+	}
+	return !end.After(start.AddDate(1, 0, 0))
 }
 
 // CalculateFinancingComponent determines the significant financing component for contracts exceeding one year
@@ -90,20 +125,20 @@ func CalculateFinancingComponent(
 
 	var days int
 	if financingType == CustomerFinancing {
-		// Customer pays before transfer: paymentDate < transferDate
-		if !tPayment.Before(tTransfer) {
-			return FinancingComponent{}, fmt.Errorf("%w: customer financing requires payment date before transfer date", ErrInvalidPeriod)
+		// Customer pays before transfer; equal dates represent a zero-term contract.
+		if tPayment.After(tTransfer) {
+			return FinancingComponent{}, fmt.Errorf("%w: customer payment date cannot be after transfer date", ErrInvalidPeriod)
 		}
 		days = int(tTransfer.Sub(tPayment).Hours() / 24)
 	} else {
-		// Entity finances customer: transferDate < paymentDate
-		if !tTransfer.Before(tPayment) {
-			return FinancingComponent{}, fmt.Errorf("%w: entity financing requires transfer date before payment date", ErrInvalidPeriod)
+		// Entity finances customer; equal dates represent a zero-term contract.
+		if tTransfer.After(tPayment) {
+			return FinancingComponent{}, fmt.Errorf("%w: transfer date cannot be after payment date", ErrInvalidPeriod)
 		}
 		days = int(tPayment.Sub(tTransfer).Hours() / 24)
 	}
 
-	if days <= 365 {
+	if IsPracticalExpedientApplicable(tTransfer, tPayment) {
 		// Practical expedient applies: no adjustment
 		zero, err := types.Zero(currency)
 		if err != nil {

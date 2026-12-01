@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/osmai4603-collab/accounting_engine/pkg/api/v1/journal"
@@ -35,15 +36,57 @@ var (
 // HostClassification records the host's final business-model and SPPI
 // conclusions.
 type HostClassification struct {
-	MeasurementCategory     MeasurementCategory
-	BusinessModelReference  string
-	SPPIAssessmentReference string
+	MeasurementCategory         MeasurementCategory
+	BusinessModelReference      string
+	BusinessModelSource         string
+	BusinessModelEffectiveDate  time.Time
+	SPPIAssessmentReference     string
+	SPPIAssessmentSource        string
+	SPPIAssessmentEffectiveDate time.Time
+	ClassificationEffectiveDate time.Time
+	Reclassification            *ReclassificationEvidence
+}
+
+// ReclassificationEvidence records the host's decision and evidence for a
+// change in business model under IFRS 9.4.4.1. It does not infer the trigger.
+type ReclassificationEvidence struct {
+	PreviousCategory  MeasurementCategory
+	NewCategory       MeasurementCategory
+	EffectiveDate     time.Time
+	AssessmentSource  string
+	EvidenceReference string
+	Reason            string
 }
 
 func (c HostClassification) Validate() error {
 	if !validMeasurementCategory(c.MeasurementCategory) ||
 		strings.TrimSpace(c.BusinessModelReference) == "" ||
-		strings.TrimSpace(c.SPPIAssessmentReference) == "" {
+		strings.TrimSpace(c.BusinessModelSource) == "" || c.BusinessModelEffectiveDate.IsZero() ||
+		strings.TrimSpace(c.SPPIAssessmentReference) == "" ||
+		strings.TrimSpace(c.SPPIAssessmentSource) == "" || c.SPPIAssessmentEffectiveDate.IsZero() ||
+		c.ClassificationEffectiveDate.IsZero() {
+		return ErrInvalidClassification
+	}
+	if c.Reclassification != nil {
+		r := c.Reclassification
+		if !validMeasurementCategory(r.PreviousCategory) || !validMeasurementCategory(r.NewCategory) ||
+			r.PreviousCategory == r.NewCategory || r.NewCategory != c.MeasurementCategory || r.EffectiveDate.IsZero() ||
+			strings.TrimSpace(r.AssessmentSource) == "" || strings.TrimSpace(r.EvidenceReference) == "" ||
+			strings.TrimSpace(r.Reason) == "" || r.EffectiveDate.After(c.ClassificationEffectiveDate) {
+			return ErrInvalidClassification
+		}
+	}
+	return nil
+}
+
+// ValidateAt also ensures none of the classification evidence post-dates the
+// measurement being produced.
+func (c HostClassification) ValidateAt(asOf time.Time) error {
+	if asOf.IsZero() || c.Validate() != nil || c.BusinessModelEffectiveDate.After(asOf) ||
+		c.SPPIAssessmentEffectiveDate.After(asOf) || c.ClassificationEffectiveDate.After(asOf) {
+		return ErrInvalidClassification
+	}
+	if c.Reclassification != nil && c.Reclassification.EffectiveDate.After(asOf) {
 		return ErrInvalidClassification
 	}
 	return nil

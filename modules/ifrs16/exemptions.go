@@ -43,16 +43,17 @@ const (
 // accrues as a liability (expense ahead of cash) or a prepaid asset (cash ahead
 // of expense).
 type ExemptibleLease struct {
-	Reference          string         `json:"reference,omitempty"`
-	CommencementDate   time.Time      `json:"commencement_date"`
-	Currency           string         `json:"currency"`
-	Payments           []LeasePayment `json:"payments"`
-	Exemption          LeaseExemption `json:"exemption"`
-	LeaseTermMonths    int            `json:"lease_term_months"`
-	PurchaseOption     bool           `json:"purchase_option"`
-	AssetFairValue     types.Money    `json:"asset_fair_value"`
-	LowValueThreshold  types.Money    `json:"low_value_threshold"`
-	TotalLeasePayments types.Money    `json:"total_lease_payments"`
+	Reference          string                     `json:"reference,omitempty"`
+	CommencementDate   time.Time                  `json:"commencement_date"`
+	Currency           string                     `json:"currency"`
+	Payments           []LeasePayment             `json:"payments"`
+	Exemption          LeaseExemption             `json:"exemption"`
+	LeaseTermMonths    int                        `json:"lease_term_months"`
+	PurchaseOption     bool                       `json:"purchase_option"`
+	AssetFairValue     types.Money                `json:"asset_fair_value"`
+	LowValueThreshold  types.Money                `json:"low_value_threshold"`
+	TotalLeasePayments types.Money                `json:"total_lease_payments"`
+	ElectionEvidence   *ExemptionElectionEvidence `json:"election_evidence,omitempty"`
 }
 
 // ExemptionPeriod is one dated straight-line expense roll-forward. AccrualMovement

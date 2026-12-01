@@ -117,6 +117,11 @@ func TestP2IAS12EnterpriseBranchCoverage(t *testing.T) {
 	base := CurrentTaxFullInput{
 		CompanyID: uuid.New(), PeriodEnd: periodEnd, AccountingProfit: decimal.NewFromInt(100),
 		StatutoryRate: decimal.RequireFromString("0.20"), Currency: "USD",
+		Jurisdiction: "US-FED", TaxLawSourceReference: "IRC §11", TaxableProfitSourceRef: "tax-workpaper",
+		AdjustmentsSourceRef: "adjustments-workpaper", RateEnactedOn: time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC),
+		RateEffectiveFrom: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), RateSourceReference: "rate-profile-v1",
+		LossCarryforwardSourceRef: "loss-register",
+		TaxCreditsSourceRef:       "credit-register",
 	}
 	invalid := base
 	invalid.CompanyID = uuid.Nil
@@ -132,6 +137,12 @@ func TestP2IAS12EnterpriseBranchCoverage(t *testing.T) {
 	invalid.TaxCreditsApplied = decimal.NewFromInt(-1)
 	if _, err := CalculateCurrentTaxFull(invalid); err == nil {
 		t.Fatal("expected negative credits error")
+	}
+	invalid = base
+	invalid.TaxLossCarryforwardUsed = decimal.NewFromInt(10)
+	invalid.LossCarryforwardSourceRef = ""
+	if _, err := CalculateCurrentTaxFull(invalid); err == nil {
+		t.Fatal("expected loss carryforward provenance validation")
 	}
 
 	loss := base
@@ -150,7 +161,8 @@ func TestP2IAS12EnterpriseBranchCoverage(t *testing.T) {
 	credits := base
 	credits.TaxCreditsApplied = decimal.NewFromInt(100)
 	res, err = CalculateCurrentTaxFull(credits)
-	if err != nil || !res.NetCurrentTax.IsZero() {
+	if err != nil || !res.NetCurrentTax.IsZero() || !res.TaxCreditsUsed.Equal(decimal.NewFromInt(20)) ||
+		!res.TaxCreditsUnused.Equal(decimal.NewFromInt(80)) {
 		t.Fatalf("excess credits = %+v %v", res, err)
 	}
 
@@ -158,15 +170,17 @@ func TestP2IAS12EnterpriseBranchCoverage(t *testing.T) {
 		t.Fatal("expected presentation validation error")
 	}
 	presentation, err := BuildTaxPresentationAndDisclosure(TaxPresentationInput{
-		CompanyID:               publictypes.NewCompanyID(),
-		PeriodStart:             periodEnd.AddDate(0, -1, 0),
-		PeriodEnd:               periodEnd,
-		CurrentTaxAssets:        decimal.NewFromInt(10),
-		CurrentTaxLiabilities:   decimal.NewFromInt(50),
-		DeferredTaxAssets:       decimal.NewFromInt(10),
-		DeferredTaxLiabilities:  decimal.NewFromInt(50),
-		LegallyEnforceableRight: true,
-		Currency:                "USD",
+		CompanyID:                     publictypes.NewCompanyID(),
+		PeriodStart:                   periodEnd.AddDate(0, -1, 0),
+		PeriodEnd:                     periodEnd,
+		CurrentTaxAssets:              decimal.NewFromInt(10),
+		CurrentTaxLiabilities:         decimal.NewFromInt(50),
+		DeferredTaxAssets:             decimal.NewFromInt(10),
+		DeferredTaxLiabilities:        decimal.NewFromInt(50),
+		LegallyEnforceableRight:       true,
+		Currency:                      "USD",
+		CurrentBalanceSourceReference: "current-tax-register", DeferredBalanceSourceReference: "deferred-tax-register",
+		ExpenseSourceReference: "tax-close-workpaper", OffsetRightEvidenceReference: "offset-right-legal-memo",
 	})
 	if err != nil || !presentation.NetCurrentTaxLiability.Equal(decimal.NewFromInt(40)) ||
 		!presentation.NetDeferredTaxLiability.Equal(decimal.NewFromInt(40)) {

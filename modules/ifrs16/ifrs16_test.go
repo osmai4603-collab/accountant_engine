@@ -2,6 +2,7 @@ package ifrs16
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -72,6 +73,71 @@ func TestIrregularPeriodLeaseDiscounting(t *testing.T) {
 	assertAmount(t, schedule[0].InterestExpense, "2.7561")
 	assertAmount(t, schedule[1].InterestExpense, "1.3569")
 	assertAmount(t, schedule[1].ClosingLiability, "0")
+}
+
+func TestLeaseInitialMeasurementEvidenceAndDismantlingProvision(t *testing.T) {
+	commencement := date(2026, 1, 1)
+	evidence := LeaseInitialMeasurementEvidence{
+		DiscountRate: LeaseDiscountRateEvidence{
+			Kind: LeaseDiscountRateIBR, AnnualRate: decimal.RequireFromString("0.12"),
+			Source: "treasury borrowing curve", Reference: "ibr-curve-2026-01",
+			SelectionRationale: "Implicit rate is not readily determinable.",
+			AssessmentDate:     date(2025, 12, 31), EffectiveFrom: commencement, ValidUntil: date(2026, 12, 31),
+		},
+		DismantlingProvision:            money(t, "8", "USD"),
+		DismantlingProvisionEvidenceRef: "restoration-estimate-2026",
+	}
+	contract, err := NewLeaseContractWithInitialMeasurementEvidence(
+		commencement, evidence,
+		[]LeasePayment{{DueDate: date(2027, 1, 1), Amount: money(t, "112", "USD")}},
+		money(t, "2", "USD"), money(t, "3", "USD"), money(t, "1", "USD"), 1,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertAmount(t, contract.InitialLeaseLiability, "100")
+	assertAmount(t, contract.InitialROUAsset, "112")
+	if contract.DiscountRateEvidence == nil || contract.DiscountRateEvidence.Kind != LeaseDiscountRateIBR ||
+		contract.DismantlingProvisionEvidenceRef != "restoration-estimate-2026" {
+		t.Fatalf("initial measurement provenance was not retained: %+v", contract)
+	}
+
+	invalid := evidence
+	invalid.DiscountRate.ValidUntil = date(2025, 12, 31)
+	if _, err := NewLeaseContractWithInitialMeasurementEvidence(
+		commencement, invalid,
+		[]LeasePayment{{DueDate: date(2027, 1, 1), Amount: money(t, "112", "USD")}},
+		money(t, "2", "USD"), money(t, "3", "USD"), money(t, "1", "USD"), 1,
+	); err != ErrInvalidDiscountEvidence {
+		t.Fatalf("expired discount evidence error = %v", err)
+	}
+
+	invalid = evidence
+	invalid.DismantlingProvisionEvidenceRef = " "
+	if _, err := NewLeaseContractWithInitialMeasurementEvidence(
+		commencement, invalid,
+		[]LeasePayment{{DueDate: date(2027, 1, 1), Amount: money(t, "112", "USD")}},
+		money(t, "2", "USD"), money(t, "3", "USD"), money(t, "1", "USD"), 1,
+	); err == nil {
+		t.Fatal("positive dismantling provision without evidence reference should fail")
+	}
+}
+
+func TestLeaseContractValidationRecomputesStoredInitialBalances(t *testing.T) {
+	contract := testContract(t)
+	if err := contract.Validate(); err != nil {
+		t.Fatalf("valid contract: %v", err)
+	}
+	corrupt := contract
+	corrupt.InitialLeaseLiability = money(t, "1", "USD")
+	if err := corrupt.Validate(); !errors.Is(err, ErrInvalidContract) {
+		t.Fatalf("corrupt initial liability error = %v", err)
+	}
+	missingReference := contract
+	missingReference.Reference = " "
+	if err := missingReference.Validate(); !errors.Is(err, ErrInvalidContract) {
+		t.Fatalf("missing stable reference error = %v", err)
+	}
 }
 
 func TestScheduleRejectsPaymentThatOverpaysLiability(t *testing.T) {
@@ -883,6 +949,48 @@ func TestLowValueExemptionThresholdAndExpense(t *testing.T) {
 	assertBalanced(t, entry)
 }
 
+func TestExemptionElectionEvidenceUsesStandardElectionScope(t *testing.T) {
+	commencement := date(2026, 1, 1)
+	shortTerm, err := NewExemptibleLeaseWithElectionEvidence(
+		commencement,
+		[]LeasePayment{{DueDate: date(2027, 1, 1), Amount: money(t, "1200", "USD")}},
+		ShortTermExemption, 12, false, money(t, "0", "USD"), money(t, "0", "USD"),
+		ExemptionElectionEvidence{
+			Exemption: ShortTermExemption, Scope: ExemptionElectionPerAssetClass, ScopeReference: "vehicle-class",
+			Source: "lease policy approval", Reference: "policy-2026-01", Rationale: "Short-term election for this asset class.",
+			AssessmentDate: date(2025, 12, 15),
+		},
+	)
+	if err != nil || shortTerm.ElectionEvidence == nil || shortTerm.LeaseTermMonths != 12 {
+		t.Fatalf("short-term election at boundary = %+v, %v", shortTerm, err)
+	}
+
+	lowValue, err := NewExemptibleLeaseWithElectionEvidence(
+		commencement,
+		[]LeasePayment{{DueDate: date(2026, 6, 1), Amount: money(t, "100", "USD")}},
+		LowValueExemption, 6, false, money(t, "5000", "USD"), money(t, "5000", "USD"),
+		ExemptionElectionEvidence{
+			Exemption: LowValueExemption, Scope: ExemptionElectionPerLease, ScopeReference: "underlying-asset-17",
+			Source: "lease policy approval", Reference: "policy-2026-01", Rationale: "Election made for this low-value lease.",
+			AssessmentDate: date(2025, 12, 15),
+		},
+	)
+	if err != nil || lowValue.ElectionEvidence == nil || lowValue.ElectionEvidence.Scope != ExemptionElectionPerLease {
+		t.Fatalf("low-value lease election = %+v, %v", lowValue, err)
+	}
+
+	wrongScope := ExemptionElectionEvidence{
+		Exemption: LowValueExemption, Scope: ExemptionElectionPerAssetClass, ScopeReference: "asset-class",
+		Source: "host", Reference: "policy-1", Rationale: "invalid grouping", AssessmentDate: date(2025, 12, 15),
+	}
+	if _, err := NewExemptibleLeaseWithElectionEvidence(
+		commencement, []LeasePayment{{DueDate: date(2026, 6, 1), Amount: money(t, "100", "USD")}},
+		LowValueExemption, 6, false, money(t, "500", "USD"), money(t, "500", "USD"), wrongScope,
+	); err != ErrInvalidExemptionElectionEvidence {
+		t.Fatalf("low-value class election error = %v", err)
+	}
+}
+
 func TestLowValueExemptionRejections(t *testing.T) {
 	payments := []LeasePayment{{DueDate: date(2026, 6, 1), Amount: money(t, "100", "USD")}}
 	cases := []struct {
@@ -1538,7 +1646,8 @@ func testAccounts() LeaseAccounts {
 	return LeaseAccounts{
 		ROUAsset: uuid.New(), LeaseLiability: uuid.New(), Cash: uuid.New(), PrepaidLease: uuid.New(),
 		InterestExpense: uuid.New(), DepreciationExpense: uuid.New(), AccumulatedDepreciation: uuid.New(),
-		ModificationGain: uuid.New(), TerminationGain: uuid.New(), TerminationLoss: uuid.New(),
+		ModificationGain: uuid.New(), ModificationLoss: uuid.New(),
+		TerminationGain: uuid.New(), TerminationLoss: uuid.New(),
 	}
 }
 

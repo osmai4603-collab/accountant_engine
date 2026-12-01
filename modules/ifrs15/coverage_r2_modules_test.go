@@ -74,11 +74,25 @@ func TestR2IFRS15ModificationRejectsInvalidInputs(t *testing.T) {
 	if _, _, err := ApplySeparateContractModification(Contract{}, ContractModification{}, uuid.New()); !errors.Is(err, ErrInvalidContract) {
 		t.Fatalf("separate contract with invalid existing contract = %v", err)
 	}
-	baseSeparate := ContractModification{ID: uuid.New(), Type: ModificationSeparateContract, Date: date, AdditionalPrice: price("10")}
+	baseSeparate := ContractModification{
+		ID: uuid.New(), ContractID: contract.ID, Type: ModificationSeparateContract, Date: date,
+		Description: "approved addition", AssessmentSource: "signed change order", EvidenceReference: "co-1001",
+		AdditionalPrice: price("10"),
+	}
 	missingID := baseSeparate
 	missingID.ID = uuid.Nil
 	if _, _, err := ApplySeparateContractModification(contract, missingID, uuid.New()); !errors.Is(err, ErrInvalidModification) {
 		t.Fatalf("separate contract without ID = %v", err)
+	}
+	missingEvidence := baseSeparate
+	missingEvidence.EvidenceReference = ""
+	if _, _, err := ApplySeparateContractModification(contract, missingEvidence, uuid.New()); !errors.Is(err, ErrInvalidModification) {
+		t.Fatalf("separate contract without evidence reference = %v", err)
+	}
+	wrongContract := baseSeparate
+	wrongContract.ContractID = uuid.New()
+	if _, _, err := ApplySeparateContractModification(contract, wrongContract, uuid.New()); !errors.Is(err, ErrInvalidModification) {
+		t.Fatalf("separate contract with mismatched contract ID = %v", err)
 	}
 	wrongType := baseSeparate
 	wrongType.Type = ModificationProspective
@@ -95,7 +109,11 @@ func TestR2IFRS15ModificationRejectsInvalidInputs(t *testing.T) {
 		t.Fatalf("separate contract currency mismatch = %v", err)
 	}
 
-	baseProspective := ContractModification{ID: uuid.New(), Type: ModificationProspective, Date: date, AdditionalPrice: price("10")}
+	baseProspective := ContractModification{
+		ID: uuid.New(), ContractID: contract.ID, Type: ModificationProspective, Date: date,
+		Description: "approved addition", AssessmentSource: "signed change order", EvidenceReference: "co-1002",
+		AdditionalPrice: price("10"),
+	}
 	if _, err := ApplyProspectiveModification(Contract{}, baseProspective); !errors.Is(err, ErrInvalidContract) {
 		t.Fatalf("prospective with invalid contract = %v", err)
 	}
@@ -149,7 +167,8 @@ func TestR2IFRS15CumulativeCatchUpBranches(t *testing.T) {
 	date := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
 	progress := decimal.RequireFromString("0.2")
 	base := ContractModification{
-		ID: uuid.New(), Type: ModificationCumulativeCatchUp, Date: date,
+		ID: uuid.New(), ContractID: contract.ID, Type: ModificationCumulativeCatchUp, Date: date,
+		Description: "approved scope update", AssessmentSource: "project assessment", EvidenceReference: "pa-1003",
 		AdditionalPrice: testMoney(t, "10", "USD"), UpdatedProgress: &progress,
 	}
 	accounts := []uuid.UUID{uuid.New(), uuid.New(), uuid.New(), uuid.New()}
@@ -334,7 +353,7 @@ func TestR2IFRS15AssessmentAndWorkflowErrors(t *testing.T) {
 		ID: uuid.New(), ObligationID: obligation.ID, Amount: amount,
 		Date: time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC),
 		Evidence: ServiceDeliveryEvidence{
-			Satisfied: true, MeasureBasis: "output", EvidenceReference: "R2-DELIVERY-01",
+			Satisfied: true, MeasureBasis: "output", Source: "host-delivery-system", EvidenceReference: "R2-DELIVERY-01",
 		},
 	}
 	if _, _, err := workflow.Recognize(context.Background(), uuid.New(), event); !errors.Is(err, ErrContractNotFound) {

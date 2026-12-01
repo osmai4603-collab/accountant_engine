@@ -60,6 +60,7 @@ const (
 var (
 	ErrInvalidVersionedInput  = errors.New("invalid versioned ECL input")
 	ErrInvalidStageTransition = errors.New("invalid IFRS 9 stage transition")
+	ErrSourceSnapshotExpired  = errors.New("IFRS 9 ECL source snapshot is expired or outside its effective dates")
 )
 
 type VersionedScenario struct {
@@ -106,15 +107,17 @@ type NamedAssumption struct {
 // reproducible general-approach ECL run. It is an in-memory measurement API;
 // it does not persist inputs or create ledger entries.
 type VersionedECLInput struct {
-	EvaluationDate    time.Time
-	ModelVersion      string
-	SourceDataID      string
-	SourceDataHash    string
-	DiscountMethod    string
-	Assumptions       []NamedAssumption
-	Scenarios         []VersionedScenario
-	Exposures         []VersionedExposure
-	ExistingAllowance types.Money
+	EvaluationDate      time.Time
+	ModelVersion        string
+	SourceDataID        string
+	SourceDataHash      string
+	SourceDataAsOf      time.Time
+	SourceDataExpiresAt time.Time
+	DiscountMethod      string
+	Assumptions         []NamedAssumption
+	Scenarios           []VersionedScenario
+	Exposures           []VersionedExposure
+	ExistingAllowance   types.Money
 }
 
 type VersionedExposureResult struct {
@@ -141,17 +144,19 @@ type CategoryAllowanceChange struct {
 }
 
 type VersionedECLResult struct {
-	EvaluationDate    time.Time
-	ModelVersion      string
-	SourceDataID      string
-	SourceDataHash    string
-	InputFingerprint  string
-	Assumptions       []NamedAssumption
-	Exposures         []VersionedExposureResult
-	CategoryChanges   []CategoryAllowanceChange
-	RequiredAllowance types.Money
-	ExistingAllowance types.Money
-	AllowanceChange   types.Money
+	EvaluationDate      time.Time
+	ModelVersion        string
+	SourceDataID        string
+	SourceDataHash      string
+	SourceDataAsOf      time.Time
+	SourceDataExpiresAt time.Time
+	InputFingerprint    string
+	Assumptions         []NamedAssumption
+	Exposures           []VersionedExposureResult
+	CategoryChanges     []CategoryAllowanceChange
+	RequiredAllowance   types.Money
+	ExistingAllowance   types.Money
+	AllowanceChange     types.Money
 }
 
 // EvaluateVersionedECL calculates a probability-weighted Stage 1/2/3 ECL
@@ -261,6 +266,7 @@ func EvaluateVersionedECL(input VersionedECLInput) (VersionedECLResult, error) {
 	return VersionedECLResult{
 		EvaluationDate: input.EvaluationDate.UTC(), ModelVersion: input.ModelVersion,
 		SourceDataID: input.SourceDataID, SourceDataHash: input.SourceDataHash,
+		SourceDataAsOf: input.SourceDataAsOf.UTC(), SourceDataExpiresAt: input.SourceDataExpiresAt.UTC(),
 		InputFingerprint: fingerprint, Assumptions: append([]NamedAssumption(nil), input.Assumptions...),
 		Exposures: results, CategoryChanges: categoryChanges,
 		RequiredAllowance: required, ExistingAllowance: input.ExistingAllowance,
@@ -273,11 +279,18 @@ func validateVersionedInput(input VersionedECLInput) (VersionedECLInput, []Versi
 		strings.TrimSpace(input.ModelVersion) == "" ||
 		strings.TrimSpace(input.SourceDataID) == "" ||
 		!validSHA256SourceHash(input.SourceDataHash) ||
+		input.SourceDataAsOf.IsZero() || input.SourceDataExpiresAt.IsZero() ||
 		input.DiscountMethod != DiscountMethodEIRSingleExpectedLossDate ||
 		len(input.Assumptions) == 0 || len(input.Scenarios) == 0 || len(input.Exposures) == 0 ||
 		input.ExistingAllowance.Currency() == "" || input.ExistingAllowance.IsNegative() ||
 		!input.ExistingAllowance.Equal(input.ExistingAllowance.RoundForPosting()) {
 		return VersionedECLInput{}, nil, ErrInvalidVersionedInput
+	}
+	if input.SourceDataAsOf.After(input.EvaluationDate) || input.SourceDataExpiresAt.Before(input.SourceDataAsOf) {
+		return VersionedECLInput{}, nil, ErrInvalidVersionedInput
+	}
+	if input.SourceDataExpiresAt.Before(input.EvaluationDate) {
+		return VersionedECLInput{}, nil, fmt.Errorf("%w: %w", ErrInvalidVersionedInput, ErrSourceSnapshotExpired)
 	}
 	assumptions := append([]NamedAssumption(nil), input.Assumptions...)
 	sort.Slice(assumptions, func(i, j int) bool { return assumptions[i].Name < assumptions[j].Name })
@@ -331,7 +344,7 @@ func validateVersionedInput(input VersionedECLInput) (VersionedECLInput, []Versi
 			!fraction(exposure.LGD) {
 			return VersionedECLInput{}, nil, ErrInvalidVersionedInput
 		}
-		if err := exposure.Classification.Validate(); err != nil {
+		if err := exposure.Classification.ValidateAt(input.EvaluationDate); err != nil {
 			return VersionedECLInput{}, nil, fmt.Errorf("%w: exposure %s classification", ErrInvalidVersionedInput, exposure.ID)
 		}
 		if exposure.Classification.MeasurementCategory == FVTPL {
@@ -457,6 +470,8 @@ func fingerprintVersionedInput(input VersionedECLInput, scenarios []VersionedSce
 	writeFingerprintField(&canonical, input.ModelVersion)
 	writeFingerprintField(&canonical, input.SourceDataID)
 	writeFingerprintField(&canonical, input.SourceDataHash)
+	writeFingerprintField(&canonical, input.SourceDataAsOf.UTC().Format(time.RFC3339Nano))
+	writeFingerprintField(&canonical, input.SourceDataExpiresAt.UTC().Format(time.RFC3339Nano))
 	writeFingerprintField(&canonical, input.DiscountMethod)
 	writeFingerprintField(&canonical, input.ExistingAllowance.Amount().String())
 	writeFingerprintField(&canonical, input.ExistingAllowance.Currency())
@@ -480,7 +495,22 @@ func fingerprintVersionedInput(input VersionedECLInput, scenarios []VersionedSce
 		writeFingerprintField(&canonical, exposure.ID.String())
 		writeFingerprintField(&canonical, string(exposure.Classification.MeasurementCategory))
 		writeFingerprintField(&canonical, exposure.Classification.BusinessModelReference)
+		writeFingerprintField(&canonical, exposure.Classification.BusinessModelSource)
+		writeFingerprintField(&canonical, exposure.Classification.BusinessModelEffectiveDate.UTC().Format(time.RFC3339Nano))
 		writeFingerprintField(&canonical, exposure.Classification.SPPIAssessmentReference)
+		writeFingerprintField(&canonical, exposure.Classification.SPPIAssessmentSource)
+		writeFingerprintField(&canonical, exposure.Classification.SPPIAssessmentEffectiveDate.UTC().Format(time.RFC3339Nano))
+		writeFingerprintField(&canonical, exposure.Classification.ClassificationEffectiveDate.UTC().Format(time.RFC3339Nano))
+		if reclassification := exposure.Classification.Reclassification; reclassification != nil {
+			writeFingerprintField(&canonical, string(reclassification.PreviousCategory))
+			writeFingerprintField(&canonical, string(reclassification.NewCategory))
+			writeFingerprintField(&canonical, reclassification.EffectiveDate.UTC().Format(time.RFC3339Nano))
+			writeFingerprintField(&canonical, reclassification.AssessmentSource)
+			writeFingerprintField(&canonical, reclassification.EvidenceReference)
+			writeFingerprintField(&canonical, reclassification.Reason)
+		} else {
+			writeFingerprintField(&canonical, "no-reclassification")
+		}
 		writeFingerprintField(&canonical, exposure.EAD.Amount().String())
 		writeFingerprintField(&canonical, exposure.EAD.Currency())
 		writeFingerprintField(&canonical, exposure.LedgerBalance.Amount().String())

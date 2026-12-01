@@ -67,7 +67,10 @@ func assessedTestInput(t *testing.T, obligations ...PerformanceObligation) FiveS
 	}
 	return FiveStepAssessment{
 		ContractID: uuid.New(), CustomerID: uuid.New(),
-		Approved: true, EnforceableRightsIdentified: true, PaymentTermsIdentified: true,
+		AssessmentSource:            "host-contract-review",
+		AssessmentEvidenceReference: "contract-assessment-" + uuid.NewString(),
+		AssessmentEffectiveDate:     time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC),
+		Approved:                    true, EnforceableRightsIdentified: true, PaymentTermsIdentified: true,
 		CommercialSubstance: true, CollectibilityProbable: true, FixedTransactionPrice: true,
 		DistinctObligationIDs: ids,
 		TransactionPrice:      testMoney(t, "1000.00", "USD"), Obligations: obligations,
@@ -157,6 +160,26 @@ type stubContractStore struct {
 	contracts []Contract
 }
 
+type controlledContractStore struct {
+	*InMemoryContractStore
+	saveErr error
+	listErr error
+}
+
+func (s *controlledContractStore) SaveContract(ctx context.Context, companyID uuid.UUID, contract Contract) error {
+	if s.saveErr != nil {
+		return s.saveErr
+	}
+	return s.InMemoryContractStore.SaveContract(ctx, companyID, contract)
+}
+
+func (s *controlledContractStore) ListContracts(ctx context.Context, companyID uuid.UUID) ([]Contract, error) {
+	if s.listErr != nil {
+		return nil, s.listErr
+	}
+	return s.InMemoryContractStore.ListContracts(ctx, companyID)
+}
+
 func (s stubContractStore) ListContracts(context.Context, uuid.UUID) ([]Contract, error) {
 	return s.contracts, nil
 }
@@ -173,6 +196,11 @@ func TestAssessedContractValidatesFiveStepInputs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if contract.Assessment == nil || contract.Assessment.Source != input.AssessmentSource ||
+		contract.Assessment.EvidenceReference != input.AssessmentEvidenceReference ||
+		!contract.Assessment.EffectiveDate.Equal(input.AssessmentEffectiveDate) {
+		t.Fatalf("assessment provenance not retained on contract: %+v", contract.Assessment)
+	}
 	if got := contract.AllocatedPrices[first.ID].Amount(); !got.Equal(decimal.RequireFromString("666.67")) {
 		t.Errorf("step-four allocation = %s, want 666.67", got)
 	}
@@ -185,6 +213,9 @@ func TestAssessedContractValidatesFiveStepInputs(t *testing.T) {
 		change func(*FiveStepAssessment)
 	}{
 		{"contract not approved", func(v *FiveStepAssessment) { v.Approved = false }},
+		{"assessment source missing", func(v *FiveStepAssessment) { v.AssessmentSource = " " }},
+		{"assessment evidence missing", func(v *FiveStepAssessment) { v.AssessmentEvidenceReference = " " }},
+		{"assessment effective date missing", func(v *FiveStepAssessment) { v.AssessmentEffectiveDate = time.Time{} }},
 		{"rights not identified", func(v *FiveStepAssessment) { v.EnforceableRightsIdentified = false }},
 		{"payment terms missing", func(v *FiveStepAssessment) { v.PaymentTermsIdentified = false }},
 		{"no commercial substance", func(v *FiveStepAssessment) { v.CommercialSubstance = false }},
@@ -471,6 +502,21 @@ func TestVariableConsiderationConstraining(t *testing.T) {
 	if _, err := EstimateVariableConsideration(ExpectedValue, badProbabilities, false, limit, "", time.Now().UTC()); !errors.Is(err, ErrInvalidProbabilitySum) {
 		t.Fatalf("expected ErrInvalidProbabilitySum, got %v", err)
 	}
+	if _, err := EstimateVariableConsideration(ExpectedValue, outcomes, false, limit, "", time.Time{}); !errors.Is(err, ErrInvalidVariableConsideration) {
+		t.Fatalf("zero assessment date error = %v, want invalid estimate", err)
+	}
+	rounded, err := EstimateVariableConsideration(
+		ExpectedValue,
+		[]ConsiderationOutcome{
+			{Amount: mustTestMoney("0.01", "USD"), Probability: decimal.RequireFromString("0.5")},
+			{Amount: mustTestMoney("0.00", "USD"), Probability: decimal.RequireFromString("0.5")},
+		}, false, limit, "", time.Date(2026, 1, 31, 0, 0, 0, 0, time.UTC),
+	)
+	if err != nil || !rounded.UnroundedEstimatedAmount.Equal(decimal.RequireFromString("0.005")) ||
+		!rounded.RoundingAdjustment.Equal(decimal.RequireFromString("-0.005")) ||
+		!rounded.EstimatedAmount.Amount().IsZero() {
+		t.Fatalf("rounding provenance = %+v, %v", rounded, err)
+	}
 }
 
 func TestVariableConsiderationSubsequentReassessment(t *testing.T) {
@@ -490,7 +536,13 @@ func TestVariableConsiderationSubsequentReassessment(t *testing.T) {
 		{Amount: mustTestMoney("0.00", "USD"), Probability: decimal.RequireFromString("0.20")},
 	}
 	limit := mustTestMoney("200.00", "USD")
-	initial, err := EstimateVariableConsideration(MostLikelyAmount, outcomes, true, limit, "initial", time.Now().UTC())
+	initial, err := EstimateVariableConsideration(
+		MostLikelyAmount, outcomes, true, limit, "initial", time.Date(2026, 3, 31, 0, 0, 0, 0, time.UTC),
+		VariableConsiderationEvidence{
+			Source: "host-variable-consideration-model", EvidenceReference: "VC-2026-Q1",
+			ReassessmentTrigger: "contract_inception",
+		},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -501,7 +553,17 @@ func TestVariableConsiderationSubsequentReassessment(t *testing.T) {
 	if !updated.TransactionPrice.Amount().Equal(decimal.RequireFromString("1200.00")) || updated.Status != ContractStatusModified {
 		t.Fatalf("reassessed contract = %s / %s", updated.TransactionPrice, updated.Status)
 	}
-	unconstrained, err := EstimateVariableConsideration(MostLikelyAmount, outcomes, false, limit, "", time.Now().UTC())
+	if len(updated.VariableConsiderationHistory) != 1 ||
+		updated.VariableConsiderationHistory[0].ReassessmentTrigger != "contract_inception" {
+		t.Fatalf("initial variable consideration history = %+v", updated.VariableConsiderationHistory)
+	}
+	unconstrained, err := EstimateVariableConsideration(
+		MostLikelyAmount, outcomes, false, limit, "", time.Date(2026, 6, 30, 0, 0, 0, 0, time.UTC),
+		VariableConsiderationEvidence{
+			Source: "host-variable-consideration-model", EvidenceReference: "VC-2026-Q2",
+			ReassessmentTrigger: "reporting_period_end",
+		},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -511,6 +573,12 @@ func TestVariableConsiderationSubsequentReassessment(t *testing.T) {
 	}
 	if !final.TransactionPrice.Amount().Equal(decimal.RequireFromString("1500.00")) {
 		t.Fatalf("final price = %s, want 1500.00", final.TransactionPrice)
+	}
+	if len(final.VariableConsiderationHistory) != 2 ||
+		final.VariableConsiderationHistory[1].PreviousFinalAmount == nil ||
+		!final.VariableConsiderationHistory[1].PreviousFinalAmount.Amount().Equal(decimal.RequireFromString("200.00")) ||
+		!final.VariableConsiderationHistory[1].ChangeFromPrevious.Amount().Equal(decimal.RequireFromString("300.00")) {
+		t.Fatalf("reassessment history did not preserve previous estimate and movement: %+v", final.VariableConsiderationHistory)
 	}
 }
 
@@ -567,10 +635,27 @@ func TestFinancingComponentPracticalExpedientAndArrears(t *testing.T) {
 	if !IsPracticalExpedientApplicable(transfer, shortPayment) || IsPracticalExpedientApplicable(transfer, longPayment) {
 		t.Fatal("practical expedient applicability is incorrect")
 	}
+	leapYearStart := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
+	calendarYearEnd := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
+	dayAfterCalendarYear := time.Date(2025, 1, 2, 0, 0, 0, 0, time.UTC)
+	if !IsPracticalExpedientApplicable(leapYearStart, calendarYearEnd) ||
+		IsPracticalExpedientApplicable(leapYearStart, dayAfterCalendarYear) {
+		t.Fatal("one-calendar-year expedient boundary is incorrect across leap year")
+	}
+	if IsPracticalExpedientApplicable(time.Time{}, calendarYearEnd) {
+		t.Fatal("missing transfer date must not qualify for the practical expedient")
+	}
 	nominal := testMoney(t, "100000.00", "USD")
 	short, err := CalculateFinancingComponent(uuid.New(), nominal, decimal.RequireFromString("0.05"), transfer, shortPayment, EntityFinancing)
 	if err != nil || !short.PracticalExpedient || !short.TransactionPrice.Equal(nominal) {
 		t.Fatalf("short-dated financing = %+v, err=%v", short, err)
+	}
+	zeroTerm, err := CalculateFinancingComponent(
+		uuid.New(), nominal, decimal.RequireFromString("0.05"), transfer, transfer, EntityFinancing,
+	)
+	if err != nil || !zeroTerm.PracticalExpedient || zeroTerm.DurationDays != 0 ||
+		!zeroTerm.TransactionPrice.Equal(nominal) || !zeroTerm.TotalInterest.Amount().IsZero() {
+		t.Fatalf("zero-term financing = %+v, err=%v", zeroTerm, err)
 	}
 
 	arrearsNominal := testMoney(t, "121000.00", "USD")
@@ -617,6 +702,7 @@ func TestContractModificationTypeASeparateContract(t *testing.T) {
 	mod := ContractModification{
 		ID: uuid.New(), ContractID: existing.ID, Type: ModificationSeparateContract,
 		Date: time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC), Description: "Additional units at standalone price",
+		AssessmentSource: "approved customer change order", EvidenceReference: "change-order-42",
 		AdditionalPrice: testMoney(t, "5000.00", "USD"), AdditionalObligations: []PerformanceObligation{obl2},
 	}
 	newID := uuid.New()
@@ -627,9 +713,26 @@ func TestContractModificationTypeASeparateContract(t *testing.T) {
 	if !original.TransactionPrice.Amount().Equal(decimal.RequireFromString("10000.00")) || len(original.Obligations) != 1 {
 		t.Fatalf("original contract was modified: %+v", original)
 	}
+	if len(original.ModificationHistory) != 1 || original.ModificationHistory[0].ResultingContractID != newID {
+		t.Fatalf("separate modification evidence was not retained: %+v", original.ModificationHistory)
+	}
+	mod.AdditionalObligations[0].Description = "mutated caller input"
+	if original.ModificationHistory[0].Modification.AdditionalObligations[0].Description != "Product B - 50 units" {
+		t.Fatalf("stored modification retained an alias to caller input")
+	}
+	original.ModificationHistory[0].Modification.AdditionalObligations[0].Description = "mutated returned history"
+	if created.Obligations[0].Description != "Product B - 50 units" {
+		t.Fatalf("modification history aliases the created contract")
+	}
 	if created.ID != newID || !created.TransactionPrice.Amount().Equal(decimal.RequireFromString("5000.00")) ||
 		len(created.Obligations) != 1 || created.Obligations[0].ID != obl2.ID {
 		t.Fatalf("unexpected separate contract: %+v", created)
+	}
+	if _, _, err := ReverseLatestContractModification(
+		original, mod.ID, time.Date(2026, 2, 2, 0, 0, 0, 0, time.UTC),
+		"approved rescission", "change-order-reversal-42", uuid.Nil, uuid.Nil, uuid.Nil, uuid.Nil,
+	); !errors.Is(err, ErrModificationNotReversible) {
+		t.Fatalf("separate-contract reversal error = %v", err)
 	}
 }
 
@@ -659,6 +762,7 @@ func TestContractModificationTypeBProspective(t *testing.T) {
 	mod := ContractModification{
 		ID: uuid.New(), ContractID: contract.ID, Type: ModificationProspective,
 		Date: time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC), AdditionalPrice: testMoney(t, "2400.00", "USD"),
+		Description: "Add distinct batch", AssessmentSource: "approved customer change order", EvidenceReference: "change-order-43",
 		AdditionalObligations: []PerformanceObligation{obl3},
 	}
 	updated, err := ApplyProspectiveModification(contract, mod)
@@ -667,12 +771,29 @@ func TestContractModificationTypeBProspective(t *testing.T) {
 	}
 	if !updated.RecognizedAmount.Amount().Equal(decimal.RequireFromString("6000.00")) ||
 		!updated.TransactionPrice.Amount().Equal(decimal.RequireFromString("14400.00")) ||
-		updated.Status != ContractStatusModified {
+		updated.Status != ContractStatusModified || len(updated.ModificationHistory) != 1 {
 		t.Fatalf("unexpected prospective contract: %+v", updated)
 	}
 	if !updated.AllocatedPrices[obl2.ID].Amount().Equal(decimal.RequireFromString("5600.00")) ||
 		!updated.AllocatedPrices[obl3.ID].Amount().Equal(decimal.RequireFromString("2800.00")) {
 		t.Fatalf("unexpected remaining allocation: %+v", updated.AllocatedPrices)
+	}
+	reversed, reversalEntry, err := ReverseLatestContractModification(
+		updated, mod.ID, time.Date(2026, 2, 2, 0, 0, 0, 0, time.UTC),
+		"approved rescission", "change-order-reversal-43", uuid.Nil, uuid.Nil, uuid.Nil, uuid.Nil,
+	)
+	if err != nil || len(reversalEntry.Lines) != 0 || // A prospective change has no catch-up journal to reverse.
+		!reversed.TransactionPrice.Equal(contract.TransactionPrice) || len(reversed.Obligations) != len(contract.Obligations) ||
+		!reversed.RecognizedAmount.Equal(contract.RecognizedAmount) || !reversed.ModificationHistory[0].ReversedAt.Equal(time.Date(2026, 2, 2, 0, 0, 0, 0, time.UTC)) {
+		t.Fatalf("prospective modification reversal = %+v, entry=%+v, err=%v", reversed, reversalEntry, err)
+	}
+	postBilling := updated
+	postBilling.BilledAmount = testMoney(t, "1.00", "USD")
+	if _, _, err := ReverseLatestContractModification(
+		postBilling, mod.ID, time.Date(2026, 2, 2, 0, 0, 0, 0, time.UTC), "approved rescission",
+		"change-order-reversal-43", uuid.Nil, uuid.Nil, uuid.Nil, uuid.Nil,
+	); !errors.Is(err, ErrModificationNotReversible) {
+		t.Fatalf("modification with subsequent billing reversal error = %v", err)
 	}
 }
 
@@ -695,6 +816,7 @@ func TestContractModificationTypeCCumulativeCatchUp(t *testing.T) {
 	mod := ContractModification{
 		ID: uuid.New(), ContractID: contract.ID, Type: ModificationCumulativeCatchUp,
 		Date: time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC), AdditionalPrice: testMoney(t, "200000.00", "USD"),
+		Description: "Approved scope reassessment", AssessmentSource: "project valuation report", EvidenceReference: "valuation-2026-07",
 		UpdatedProgress: &progress,
 	}
 	revenueAccount := uuid.New()
@@ -706,7 +828,7 @@ func TestContractModificationTypeCCumulativeCatchUp(t *testing.T) {
 	}
 	if !updated.TransactionPrice.Amount().Equal(decimal.RequireFromString("1200000.00")) ||
 		!updated.RecognizedAmount.Amount().Equal(decimal.RequireFromString("720000.00")) ||
-		updated.Status != ContractStatusModified {
+		updated.Status != ContractStatusModified || len(updated.ModificationHistory) != 1 {
 		t.Fatalf("unexpected catch-up contract: %+v", updated)
 	}
 	assertBalanced(t, entry)
@@ -716,6 +838,61 @@ func TestContractModificationTypeCCumulativeCatchUp(t *testing.T) {
 		entry.Lines[1].AccountID != types.AccountID(revenueAccount) ||
 		!entry.Lines[1].FunctionalCredit.Amount().Equal(wantCatchUp) {
 		t.Fatalf("unexpected catch-up journal: %+v", entry.Lines)
+	}
+	reversed, reversalEntry, err := ReverseLatestContractModification(
+		updated, mod.ID, time.Date(2026, 7, 2, 0, 0, 0, 0, time.UTC),
+		"approved rescission", "scope-reversal-2026-07", uuid.New(), revenueAccount, assetAccount, liabilityAccount,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertBalanced(t, reversalEntry)
+	if len(reversalEntry.Lines) != 2 || reversalEntry.Lines[0].AccountID != types.AccountID(revenueAccount) ||
+		!reversalEntry.Lines[0].FunctionalDebit.Amount().Equal(wantCatchUp) ||
+		reversalEntry.Lines[1].AccountID != types.AccountID(assetAccount) ||
+		!reversalEntry.Lines[1].FunctionalCredit.Amount().Equal(wantCatchUp) ||
+		!reversed.TransactionPrice.Amount().Equal(decimal.RequireFromString("1000000.00")) ||
+		!reversed.RecognizedAmount.Amount().Equal(decimal.RequireFromString("600000.00")) {
+		t.Fatalf("catch-up reversal state/entry = %+v / %+v", reversed, reversalEntry.Lines)
+	}
+	if _, _, err := ReverseLatestContractModification(
+		reversed, mod.ID, time.Date(2026, 7, 3, 0, 0, 0, 0, time.UTC),
+		"second reversal", "scope-reversal-again", uuid.New(), revenueAccount, assetAccount, liabilityAccount,
+	); !errors.Is(err, ErrModificationNotReversible) {
+		t.Fatalf("double modification reversal error = %v", err)
+	}
+}
+
+func TestCumulativeCatchUpWithoutRevenueChangeReversesWithoutJournal(t *testing.T) {
+	obligation := testObligation("2026-01-01", "2026-12-31", OverTime, "1000000.00")
+	contract, err := NewContract(uuid.New(), uuid.New(), testMoney(t, "1000000.00", "USD"), []PerformanceObligation{obligation})
+	if err != nil {
+		t.Fatal(err)
+	}
+	contract, err = contract.ApplyRecognition(testMoney(t, "600000.00", "USD"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	progress := decimal.RequireFromString("0.60")
+	modification := ContractModification{
+		ID: uuid.New(), ContractID: contract.ID, Type: ModificationCumulativeCatchUp,
+		Date: time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC), Description: "Approved reassessment",
+		AssessmentSource: "project report", EvidenceReference: "project-report-2026-07",
+		AdditionalPrice: testMoney(t, "0.00", "USD"), UpdatedProgress: &progress,
+	}
+	updated, entry, err := ApplyCumulativeCatchUpModification(contract, modification, uuid.Nil, uuid.Nil, uuid.Nil, uuid.Nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entry.Lines) != 0 {
+		t.Fatalf("zero catch-up unexpectedly created a journal: %+v", entry.Lines)
+	}
+	reversed, reversalEntry, err := ReverseLatestContractModification(
+		updated, modification.ID, time.Date(2026, 7, 2, 0, 0, 0, 0, time.UTC),
+		"approved reversal", "project-report-reversal-2026-07", uuid.Nil, uuid.Nil, uuid.Nil, uuid.Nil,
+	)
+	if err != nil || len(reversalEntry.Lines) != 0 || reversed.ModificationHistory[0].ReversalJournalEntryID != uuid.Nil {
+		t.Fatalf("zero catch-up reversal = %+v, entry=%+v, err=%v", reversed, reversalEntry, err)
 	}
 }
 
@@ -773,8 +950,17 @@ func TestRecognitionRequiresExternalEvidenceAndRejectsEventReuse(t *testing.T) {
 		t.Fatal("missing external evidence reached posting application")
 	}
 	event.Evidence.EvidenceReference = "completion-record-1"
+	if _, _, err := workflow.Recognize(context.Background(), contract.ID, event); !errors.Is(err, ErrRevenueEvidenceRequired) {
+		t.Fatalf("missing evidence source error = %v", err)
+	}
+	event.Evidence.Source = "host-service-delivery-record"
 	if _, _, err := workflow.Recognize(context.Background(), contract.ID, event); err != nil {
 		t.Fatal(err)
+	}
+	differentEvidence := event
+	differentEvidence.Evidence.Source = "different-host-source"
+	if _, _, err := workflow.Recognize(context.Background(), contract.ID, differentEvidence); !errors.Is(err, ErrRevenueEventConflict) {
+		t.Fatalf("reused event with changed evidence source = %v, want conflict", err)
 	}
 	event.Amount = mustTestMoney("11", "USD")
 	if _, _, err := workflow.Recognize(context.Background(), contract.ID, event); !errors.Is(err, ErrRevenueEventConflict) {
@@ -793,7 +979,7 @@ func TestRevenueWorkflowPostingThroughStandardCapability(t *testing.T) {
 		ID: uuid.New(), ObligationID: po.ID, Amount: testMoney(t, "400.00", "USD"),
 		Date: time.Date(2026, 1, 15, 0, 0, 0, 0, time.UTC),
 		Evidence: ServiceDeliveryEvidence{
-			Satisfied: true, MeasureBasis: "delivery-acceptance", EvidenceReference: "DLV-999",
+			Satisfied: true, MeasureBasis: "delivery-acceptance", Source: "host-delivery-record", EvidenceReference: "DLV-999",
 		},
 	}
 
@@ -955,7 +1141,7 @@ func TestDurableWorkflowRecoveryAcrossRestart(t *testing.T) {
 		ID: uuid.New(), ObligationID: obl.ID, Amount: testMoney(t, "400.00", "USD"),
 		Date: time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC),
 		Evidence: ServiceDeliveryEvidence{
-			Satisfied: true, MeasureBasis: "Q1 certification", EvidenceReference: "QC-2026-01",
+			Satisfied: true, MeasureBasis: "Q1 certification", Source: "host-quality-system", EvidenceReference: "QC-2026-01",
 		},
 	}
 	updated, _, err := workflow1.Recognize(ctx, contract.ID, event1)
@@ -972,11 +1158,20 @@ func TestDurableWorkflowRecoveryAcrossRestart(t *testing.T) {
 	if !ok || !recovered.RecognizedAmount.Amount().Equal(decimal.RequireFromString("400.00")) {
 		t.Fatalf("recovered contract = %+v found=%t", recovered, ok)
 	}
+	if recovered.Assessment == nil || recovered.Assessment.EvidenceReference != contract.Assessment.EvidenceReference {
+		t.Fatalf("recovered contract assessment provenance = %+v", recovered.Assessment)
+	}
+	postingCount := len(app.entries)
+	replayed, replayEntry, err := workflow2.Recognize(ctx, contract.ID, event1)
+	if err != nil || replayEntry.ID != app.entries[0].ID ||
+		!replayed.RecognizedAmount.Amount().Equal(decimal.RequireFromString("400.00")) || len(app.entries) != postingCount {
+		t.Fatalf("durable event replay = %+v, entry=%+v, calls=%d, err=%v", replayed, replayEntry, len(app.entries), err)
+	}
 	tooLarge := SatisfactionEvent{
 		ID: uuid.New(), ObligationID: obl.ID, Amount: testMoney(t, "700.00", "USD"),
 		Date: time.Date(2026, 8, 1, 0, 0, 0, 0, time.UTC),
 		Evidence: ServiceDeliveryEvidence{
-			Satisfied: true, MeasureBasis: "exceeded", EvidenceReference: "QC-ERR",
+			Satisfied: true, MeasureBasis: "exceeded", Source: "host-quality-system", EvidenceReference: "QC-ERR",
 		},
 	}
 	if _, _, err := workflow2.Recognize(ctx, contract.ID, tooLarge); !errors.Is(err, ErrRecognitionExceeded) {
@@ -986,7 +1181,7 @@ func TestDurableWorkflowRecoveryAcrossRestart(t *testing.T) {
 		ID: uuid.New(), ObligationID: obl.ID, Amount: testMoney(t, "600.00", "USD"),
 		Date: time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC),
 		Evidence: ServiceDeliveryEvidence{
-			Satisfied: true, MeasureBasis: "final acceptance", EvidenceReference: "QC-FINAL",
+			Satisfied: true, MeasureBasis: "final acceptance", Source: "host-acceptance-system", EvidenceReference: "QC-FINAL",
 		},
 	}
 	final, _, err := workflow2.Recognize(ctx, contract.ID, finalEvent)
@@ -997,6 +1192,63 @@ func TestDurableWorkflowRecoveryAcrossRestart(t *testing.T) {
 	persisted, err := store.GetContract(ctx, mapping.CompanyID, contract.ID)
 	if err != nil || persisted.Status != ContractStatusSatisfied {
 		t.Fatalf("persisted contract = %+v err=%v", persisted, err)
+	}
+	if persisted.Assessment == nil || persisted.Assessment.EvidenceReference != contract.Assessment.EvidenceReference {
+		t.Fatalf("persisted assessment provenance = %+v", persisted.Assessment)
+	}
+}
+
+func TestRevenueWorkflowPropagatesDurabilityFailures(t *testing.T) {
+	ctx := context.Background()
+	mapping := testMapping()
+	app := &testRevenueApplication{}
+	store := &controlledContractStore{InMemoryContractStore: NewInMemoryContractStore()}
+	workflow, err := NewRevenueWorkflow(mapping, app, WithWorkflowContractStore(store))
+	if err != nil {
+		t.Fatal(err)
+	}
+	contractInput := assessedTestInput(t, testObligation("2026-01-01", "2026-12-31", OverTime, "1000.00"))
+	store.saveErr = errors.New("storage unavailable")
+	if _, err := workflow.AddContract(contractInput); !errors.Is(err, store.saveErr) {
+		t.Fatalf("AddContract persistence error = %v", err)
+	}
+	if _, ok := workflow.Contract(contractInput.ContractID); ok {
+		t.Fatal("contract was cached despite failed durable creation")
+	}
+	store.saveErr = nil
+	contract, err := workflow.AddContract(contractInput)
+	if err != nil {
+		t.Fatal(err)
+	}
+	event := SatisfactionEvent{
+		ID: uuid.New(), ObligationID: contract.Obligations[0].ID, Amount: testMoney(t, "100.00", "USD"),
+		Date:     time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC),
+		Evidence: ServiceDeliveryEvidence{Satisfied: true, MeasureBasis: "milestone", Source: "host", EvidenceReference: "M-1"},
+	}
+	store.saveErr = errors.New("storage unavailable after posting")
+	if _, _, err := workflow.Recognize(ctx, contract.ID, event); !errors.Is(err, store.saveErr) {
+		t.Fatalf("recognition persistence error = %v", err)
+	}
+	current, ok := workflow.Contract(contract.ID)
+	if !ok || !current.RecognizedAmount.Amount().IsZero() {
+		t.Fatalf("recognition was cached despite failed persistence: %+v found=%t", current, ok)
+	}
+	store.saveErr = nil
+	updated, entry, err := workflow.Recognize(ctx, contract.ID, event)
+	if err != nil || !updated.RecognizedAmount.Amount().Equal(decimal.RequireFromString("100.00")) {
+		t.Fatalf("recognition retry = %+v, %v", updated, err)
+	}
+	if len(app.entries) != 2 || app.entries[0].ID != app.entries[1].ID ||
+		app.keys[0] != app.keys[1] || entry.ID != app.entries[0].ID {
+		t.Fatalf("persistence retry did not reuse its posting identity: entries=%+v keys=%v", app.entries, app.keys)
+	}
+	stored, err := store.GetContract(ctx, mapping.CompanyID, contract.ID)
+	if err != nil || len(stored.RecognitionEventHistory) != 1 {
+		t.Fatalf("durable posting receipt = %+v, err=%v", stored.RecognitionEventHistory, err)
+	}
+	store.listErr = errors.New("recovery unavailable")
+	if _, err := NewRevenueWorkflow(mapping, app, WithWorkflowContractStore(store)); !errors.Is(err, store.listErr) {
+		t.Fatalf("workflow recovery error = %v", err)
 	}
 }
 
@@ -1170,15 +1422,16 @@ func TestDescriptorAndWorkflowValidation(t *testing.T) {
 	if descriptor.Profile.IsConfigured() {
 		t.Fatal("unconfigured profile reported as configured")
 	}
-	if len(descriptor.Profile.SupportedRequirements) != 11 || len(descriptor.Profile.UnimplementedRequirements) != 0 ||
-		len(descriptor.Workflows) != 8 {
-		t.Fatalf("profile/workflow counts = %d/%d/%d, want 11/0/8",
+	if len(descriptor.Profile.SupportedRequirements) != 12 || len(descriptor.Profile.UnimplementedRequirements) != 0 ||
+		len(descriptor.Workflows) != 9 {
+		t.Fatalf("profile/workflow counts = %d/%d/%d, want 12/0/9",
 			len(descriptor.Profile.SupportedRequirements), len(descriptor.Profile.UnimplementedRequirements), len(descriptor.Workflows))
 	}
 	for _, requirement := range descriptor.Profile.SupportedRequirements {
 		if !strings.HasPrefix(requirement.Implementation, "modules/ifrs15/") ||
 			(!strings.HasPrefix(requirement.TestEvidence, "modules/ifrs15/ifrs15_test.go:") &&
-				!strings.HasPrefix(requirement.TestEvidence, "modules/ifrs15/enterprise_test.go:")) {
+				!strings.HasPrefix(requirement.TestEvidence, "modules/ifrs15/enterprise_test.go:") &&
+				!strings.HasPrefix(requirement.TestEvidence, "modules/ifrs15/postgresstore/store_test.go:")) {
 			t.Errorf("requirement %s has stale evidence: %s / %s",
 				requirement.ID, requirement.Implementation, requirement.TestEvidence)
 		}

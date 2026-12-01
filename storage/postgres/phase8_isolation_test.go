@@ -47,7 +47,8 @@ func TestMultiLedgerMigrationRollbackSafety(t *testing.T) {
 		(SELECT count(*) FROM financial_audit_logs WHERE company_id=$1)`, uuid.UUID(f.companyID)).Scan(&movesBefore, &linesBefore, &balancesBefore, &auditBefore); err != nil {
 		t.Fatal(err)
 	}
-	if err := postgres.MigrateDown(ctx, driver.Pool(), 1); err != nil {
+	rollbackSteps := multiLedgerRollbackSteps(t, ctx, driver.Pool())
+	if err := postgres.MigrateDown(ctx, driver.Pool(), rollbackSteps); err != nil {
 		t.Fatalf("primary-only rollback should succeed: %v", err)
 	}
 	if err := postgres.MigrateUp(ctx, driver.Pool()); err != nil {
@@ -69,7 +70,8 @@ func TestMultiLedgerMigrationRollbackSafety(t *testing.T) {
 	if err := driver.WithCompanyTx(secondaryCtx, uuid.UUID(f.companyID), func(pgx.Tx) error { return nil }); err != nil {
 		t.Fatalf("register secondary ledger: %v", err)
 	}
-	if err := postgres.MigrateDown(ctx, driver.Pool(), 1); err == nil {
+	rollbackSteps = multiLedgerRollbackSteps(t, ctx, driver.Pool())
+	if err := postgres.MigrateDown(ctx, driver.Pool(), rollbackSteps); err == nil {
 		t.Fatal("rollback must refuse while non-primary ledger exists")
 	}
 	var secondaryCount int
@@ -79,6 +81,20 @@ func TestMultiLedgerMigrationRollbackSafety(t *testing.T) {
 	if secondaryCount != 1 {
 		t.Fatalf("rollback refusal changed secondary ledger metadata: count=%d", secondaryCount)
 	}
+}
+
+func multiLedgerRollbackSteps(t *testing.T, ctx context.Context, pool *pgxpool.Pool) int {
+	t.Helper()
+	const multiLedgerMigrationVersion = int64(202611290001)
+	var steps int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM schema_migrations WHERE version >= $1`,
+		multiLedgerMigrationVersion).Scan(&steps); err != nil {
+		t.Fatalf("count migrations through multi-ledger version: %v", err)
+	}
+	if steps == 0 {
+		t.Fatal("multi-ledger migration is not applied")
+	}
+	return steps
 }
 
 func phase8ProvisionCompany(t *testing.T, ctx context.Context, driver interface {

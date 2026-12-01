@@ -17,11 +17,12 @@ import (
 )
 
 var (
-	ErrRevenueMappingRequired     = errors.New("IFRS 15 journal mapping is required")
-	ErrRevenueApplicationRequired = errors.New("IFRS 15 posting application is required")
-	ErrRevenueEvidenceRequired    = errors.New("external service-delivery evidence is required")
-	ErrRevenueEventConflict       = errors.New("revenue event ID was reused with different inputs")
-	ErrRevenueAssessmentRequired  = errors.New("IFRS 15 contract assessment is incomplete or unsupported")
+	ErrRevenueMappingRequired                  = errors.New("IFRS 15 journal mapping is required")
+	ErrRevenueApplicationRequired              = errors.New("IFRS 15 posting application is required")
+	ErrRevenueEvidenceRequired                 = errors.New("external service-delivery evidence is required")
+	ErrRevenueEventConflict                    = errors.New("revenue event ID was reused with different inputs")
+	ErrRevenueAssessmentRequired               = errors.New("IFRS 15 contract assessment is incomplete or unsupported")
+	ErrVariableFinancingCombinationUnsupported = errors.New("combined variable consideration and significant financing is not supported")
 )
 
 // FiveStepAssessment contains host-assessed contract facts. The engine validates
@@ -29,6 +30,9 @@ var (
 type FiveStepAssessment struct {
 	ContractID                  uuid.UUID
 	CustomerID                  uuid.UUID
+	AssessmentSource            string
+	AssessmentEvidenceReference string
+	AssessmentEffectiveDate     time.Time
 	Approved                    bool
 	EnforceableRightsIdentified bool
 	PaymentTermsIdentified      bool
@@ -51,6 +55,9 @@ type FiveStepAssessment struct {
 // variable consideration (IFRS 15.56-58), and significant financing (IFRS 15.60-65).
 func NewAssessedContract(input FiveStepAssessment) (Contract, error) {
 	if input.ContractID == uuid.Nil || input.CustomerID == uuid.Nil ||
+		strings.TrimSpace(input.AssessmentSource) == "" ||
+		strings.TrimSpace(input.AssessmentEvidenceReference) == "" ||
+		input.AssessmentEffectiveDate.IsZero() ||
 		!input.Approved || !input.EnforceableRightsIdentified ||
 		!input.PaymentTermsIdentified || !input.CommercialSubstance ||
 		!input.CollectibilityProbable {
@@ -63,11 +70,35 @@ func NewAssessedContract(input FiveStepAssessment) (Contract, error) {
 		if input.VariableEstimate == nil || input.VariableEstimate.FinalAmount.Currency() == "" {
 			return Contract{}, ErrRevenueAssessmentRequired
 		}
+		estimate := cloneVariableEstimate(*input.VariableEstimate)
+		if estimate.Source == "" {
+			estimate.Source = strings.TrimSpace(input.AssessmentSource)
+		}
+		if estimate.EvidenceReference == "" {
+			estimate.EvidenceReference = strings.TrimSpace(input.AssessmentEvidenceReference)
+		}
+		if estimate.ReassessmentTrigger == "" {
+			estimate.ReassessmentTrigger = "contract_inception"
+		}
+		if estimate.AsOfDate.IsZero() {
+			estimate.AsOfDate = input.AssessmentEffectiveDate
+		}
+		if err := estimate.validateForAssessment(); err != nil {
+			return Contract{}, ErrRevenueAssessmentRequired
+		}
+		input.VariableEstimate = &estimate
+	} else if input.VariableEstimate != nil {
+		return Contract{}, ErrRevenueAssessmentRequired
+	}
+	if input.HasVariableConsideration && input.HasSignificantFinancing {
+		return Contract{}, ErrVariableFinancingCombinationUnsupported
 	}
 	if input.HasSignificantFinancing {
 		if input.FinancingComponent == nil {
 			return Contract{}, ErrRevenueAssessmentRequired
 		}
+	} else if input.FinancingComponent != nil {
+		return Contract{}, ErrRevenueAssessmentRequired
 	}
 	if len(input.DistinctObligationIDs) != len(input.Obligations) || len(input.Obligations) == 0 {
 		return Contract{}, fmt.Errorf("%w: all performance obligations must be host-assessed as distinct", ErrRevenueAssessmentRequired)
@@ -92,6 +123,27 @@ func NewAssessedContract(input FiveStepAssessment) (Contract, error) {
 		return Contract{}, ErrRevenueAssessmentRequired
 	}
 
+	var initialFinancing *FinancingComponent
+	if input.HasSignificantFinancing {
+		component := *input.FinancingComponent
+		if component.ContractID != input.ContractID ||
+			component.NominalAmount.Currency() != input.TransactionPrice.Currency() ||
+			!component.NominalAmount.Equal(input.TransactionPrice) {
+			return Contract{}, fmt.Errorf("%w: financing calculation must match the assessed contract and nominal consideration", ErrRevenueAssessmentRequired)
+		}
+		if component.RateSource == "" {
+			component.RateSource = strings.TrimSpace(input.AssessmentSource)
+		}
+		if component.RateEvidenceReference == "" {
+			component.RateEvidenceReference = strings.TrimSpace(input.AssessmentEvidenceReference)
+		}
+		if err := component.validateForContract(input.ContractID, input.TransactionPrice.Currency()); err != nil {
+			return Contract{}, fmt.Errorf("%w: %v", ErrRevenueAssessmentRequired, err)
+		}
+		component.Schedule = append([]FinancingSchedulePeriod(nil), component.Schedule...)
+		initialFinancing = &component
+	}
+
 	effectivePrice := input.TransactionPrice
 	if input.HasVariableConsideration && input.VariableEstimate != nil {
 		if input.FixedTransactionPrice && input.TransactionPrice.Amount().IsPositive() {
@@ -104,13 +156,32 @@ func NewAssessedContract(input FiveStepAssessment) (Contract, error) {
 			effectivePrice = input.VariableEstimate.FinalAmount
 		}
 	}
-	if input.HasSignificantFinancing && input.FinancingComponent != nil {
-		effectivePrice = input.FinancingComponent.TransactionPrice
+	if initialFinancing != nil {
+		effectivePrice = initialFinancing.TransactionPrice
 	}
 
 	contract, err := NewContract(input.ContractID, input.CustomerID, effectivePrice, input.Obligations)
 	if err != nil {
 		return Contract{}, err
+	}
+	contract.Assessment = &ContractAssessmentProvenance{
+		Source:            strings.TrimSpace(input.AssessmentSource),
+		EvidenceReference: strings.TrimSpace(input.AssessmentEvidenceReference),
+		EffectiveDate:     input.AssessmentEffectiveDate,
+	}
+	contract.InitialFinancingComponent = initialFinancing
+	if input.HasVariableConsideration && input.VariableEstimate != nil {
+		zero, zeroErr := types.Zero(contract.Currency)
+		if zeroErr != nil {
+			return Contract{}, zeroErr
+		}
+		estimate := cloneVariableEstimate(*input.VariableEstimate)
+		estimate.PreviousFinalAmount = nil
+		estimate.ChangeFromPrevious = zero
+		contract.VariableConsiderationHistory = []VariableConsiderationEstimate{estimate}
+	}
+	if err := contract.Validate(); err != nil {
+		return Contract{}, fmt.Errorf("%w: %v", ErrRevenueAssessmentRequired, err)
 	}
 	return contract, nil
 }
@@ -149,6 +220,7 @@ type RevenuePostingApplication interface {
 type ServiceDeliveryEvidence struct {
 	Satisfied         bool
 	MeasureBasis      string
+	Source            string
 	EvidenceReference string
 }
 
@@ -223,21 +295,28 @@ func NewRevenueWorkflow(mapping RevenueJournalMapping, app RevenuePostingApplica
 	// Recover existing contracts from durable store if available
 	if w.store != nil {
 		existing, err := w.store.ListContracts(context.Background(), w.mapping.CompanyID)
-		if err == nil {
-			for _, c := range existing {
-				w.contracts[c.ID] = cloneContract(c)
-				recMap := make(map[uuid.UUID]types.Money, len(c.Obligations))
-				zero, _ := types.Zero(c.Currency)
-				for _, obl := range c.Obligations {
-					if c.RecognizedPrices != nil {
-						if amt, ok := c.RecognizedPrices[obl.ID]; ok {
-							recMap[obl.ID] = amt
-							continue
-						}
+		if err != nil {
+			return nil, fmt.Errorf("recover IFRS 15 contracts: %w", err)
+		}
+		for _, c := range existing {
+			w.contracts[c.ID] = cloneContract(c)
+			recMap := make(map[uuid.UUID]types.Money, len(c.Obligations))
+			zero, _ := types.Zero(c.Currency)
+			for _, obl := range c.Obligations {
+				if c.RecognizedPrices != nil {
+					if amt, ok := c.RecognizedPrices[obl.ID]; ok {
+						recMap[obl.ID] = amt
+						continue
 					}
-					recMap[obl.ID] = zero
 				}
-				w.recognizedByPO[c.ID] = recMap
+				recMap[obl.ID] = zero
+			}
+			w.recognizedByPO[c.ID] = recMap
+			for _, receipt := range c.RecognitionEventHistory {
+				key := c.ID.String() + ":" + receipt.EventID.String()
+				w.posted[key] = postedRecognition{
+					hash: receipt.PayloadHash, contract: cloneContract(c), entry: receipt.Entry.Clone(),
+				}
 			}
 		}
 	}
@@ -270,12 +349,13 @@ func (w *RevenueWorkflow) AddContract(input FiveStepAssessment) (Contract, error
 	for _, obligation := range contract.Obligations {
 		recognized[obligation.ID] = zero
 	}
+	if w.store != nil {
+		if err := w.store.SaveContract(context.Background(), w.mapping.CompanyID, contract); err != nil {
+			return Contract{}, fmt.Errorf("persist IFRS 15 contract: %w", err)
+		}
+	}
 	w.contracts[contract.ID] = contract
 	w.recognizedByPO[contract.ID] = recognized
-
-	if w.store != nil {
-		_ = w.store.SaveContract(context.Background(), w.mapping.CompanyID, contract)
-	}
 
 	return cloneContract(contract), nil
 }
@@ -319,6 +399,7 @@ func (w *RevenueWorkflow) Recognize(
 	if event.ID == uuid.Nil || event.ObligationID == uuid.Nil || event.Date.IsZero() ||
 		event.Amount.Currency() == "" || !event.Amount.Amount().IsPositive() ||
 		!event.Evidence.Satisfied || strings.TrimSpace(event.Evidence.MeasureBasis) == "" ||
+		strings.TrimSpace(event.Evidence.Source) == "" ||
 		strings.TrimSpace(event.Evidence.EvidenceReference) == "" {
 		return Contract{}, journal.JournalEntry{}, ErrRevenueEvidenceRequired
 	}
@@ -394,15 +475,21 @@ func (w *RevenueWorkflow) Recognize(
 	if updated.RecognizedAmount.Equal(updated.TransactionPrice) {
 		updated.Status = ContractStatusSatisfied
 	}
+	updated.RecognitionEventHistory = append(updated.RecognitionEventHistory, RecognitionEventRecord{
+		EventID: event.ID, PayloadHash: hash, Entry: pending.entry.Clone(),
+	})
 
+	if w.store != nil {
+		if err := w.store.SaveContract(ctx, w.mapping.CompanyID, updated); err != nil {
+			// Keep the pending event so a retry resubmits the same entry and
+			// idempotency key to the posting application before trying persistence again.
+			return Contract{}, journal.JournalEntry{}, fmt.Errorf("persist recognized IFRS 15 contract: %w", err)
+		}
+	}
 	w.contracts[contractID] = cloneContract(updated)
 	w.recognizedByPO[contractID][event.ObligationID] = nextPOAmount
 	w.posted[key] = postedRecognition{hash: hash, contract: cloneContract(updated), entry: pending.entry}
 	delete(w.pending, key)
-
-	if w.store != nil {
-		_ = w.store.SaveContract(ctx, w.mapping.CompanyID, updated)
-	}
 
 	return cloneContract(updated), pending.entry.Clone(), nil
 }
@@ -417,6 +504,7 @@ func satisfactionHash(contractID uuid.UUID, event SatisfactionEvent) (string, er
 		Date              string `json:"date"`
 		Satisfied         bool   `json:"satisfied"`
 		MeasureBasis      string `json:"measure_basis"`
+		EvidenceSource    string `json:"evidence_source"`
 		EvidenceReference string `json:"evidence_reference"`
 	}{
 		ContractID: contractID.String(), EventID: event.ID.String(),
@@ -424,6 +512,7 @@ func satisfactionHash(contractID uuid.UUID, event SatisfactionEvent) (string, er
 		Currency: event.Amount.Currency(), Date: event.Date.UTC().Format(time.RFC3339Nano),
 		Satisfied:         event.Evidence.Satisfied,
 		MeasureBasis:      strings.TrimSpace(event.Evidence.MeasureBasis),
+		EvidenceSource:    strings.TrimSpace(event.Evidence.Source),
 		EvidenceReference: strings.TrimSpace(event.Evidence.EvidenceReference),
 	}
 	data, err := json.Marshal(payload)

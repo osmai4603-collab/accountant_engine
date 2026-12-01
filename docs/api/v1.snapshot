@@ -1422,8 +1422,12 @@ github.com/osmai4603-collab/accounting_engine/pkg/spi/standards Requirement.MinV
 github.com/osmai4603-collab/accounting_engine/pkg/spi/standards Requirement.Optional bool
 github.com/osmai4603-collab/accounting_engine/pkg/spi/standards RequirementLimited const github.com/osmai4603-collab/accounting_engine/pkg/spi/standards.RequirementLimited github.com/osmai4603-collab/accounting_engine/pkg/spi/standards.RequirementStatus
 github.com/osmai4603-collab/accounting_engine/pkg/spi/standards RequirementNotImplemented const github.com/osmai4603-collab/accounting_engine/pkg/spi/standards.RequirementNotImplemented github.com/osmai4603-collab/accounting_engine/pkg/spi/standards.RequirementStatus
+github.com/osmai4603-collab/accounting_engine/pkg/spi/standards RequirementNotStarted const github.com/osmai4603-collab/accounting_engine/pkg/spi/standards.RequirementNotStarted github.com/osmai4603-collab/accounting_engine/pkg/spi/standards.RequirementStatus
+github.com/osmai4603-collab/accounting_engine/pkg/spi/standards RequirementOutOfScope const github.com/osmai4603-collab/accounting_engine/pkg/spi/standards.RequirementOutOfScope github.com/osmai4603-collab/accounting_engine/pkg/spi/standards.RequirementStatus
 github.com/osmai4603-collab/accounting_engine/pkg/spi/standards RequirementPartial const github.com/osmai4603-collab/accounting_engine/pkg/spi/standards.RequirementPartial github.com/osmai4603-collab/accounting_engine/pkg/spi/standards.RequirementStatus
 github.com/osmai4603-collab/accounting_engine/pkg/spi/standards RequirementStatus type github.com/osmai4603-collab/accounting_engine/pkg/spi/standards.RequirementStatus string
+github.com/osmai4603-collab/accounting_engine/pkg/spi/standards RequirementSupported const github.com/osmai4603-collab/accounting_engine/pkg/spi/standards.RequirementSupported github.com/osmai4603-collab/accounting_engine/pkg/spi/standards.RequirementStatus
+github.com/osmai4603-collab/accounting_engine/pkg/spi/standards RequirementVerified const github.com/osmai4603-collab/accounting_engine/pkg/spi/standards.RequirementVerified github.com/osmai4603-collab/accounting_engine/pkg/spi/standards.RequirementStatus
 github.com/osmai4603-collab/accounting_engine/pkg/spi/standards ScheduledJob type github.com/osmai4603-collab/accounting_engine/pkg/spi/standards.ScheduledJob interface{Name() string; Run(context.Context) error}
 github.com/osmai4603-collab/accounting_engine/pkg/spi/standards ScheduledJob.Name func() string
 github.com/osmai4603-collab/accounting_engine/pkg/spi/standards ScheduledJob.Run func(context.Context) error
@@ -1483,9 +1487,18 @@ github.com/osmai4603-collab/accounting_engine/pkg/spi/standards StandardProfileC
 github.com/osmai4603-collab/accounting_engine/pkg/spi/standards StandardProfileConfig.Edition string
 github.com/osmai4603-collab/accounting_engine/pkg/spi/standards StandardProfileConfig.EffectiveDate string
 github.com/osmai4603-collab/accounting_engine/pkg/spi/standards StandardProfileConfig.Jurisdiction string
-github.com/osmai4603-collab/accounting_engine/pkg/spi/standards StandardRequirement type github.com/osmai4603-collab/accounting_engine/pkg/spi/standards.StandardRequirement struct{ID string "json:\"id\""; Summary string "json:\"summary\""; Status github.com/osmai4603-collab/accounting_engine/pkg/spi/standards.RequirementStatus "json:\"status\""; Implementation string "json:\"implementation,omitempty\""; TestEvidence string "json:\"test_evidence,omitempty\""}
+github.com/osmai4603-collab/accounting_engine/pkg/spi/standards StandardProfileConfig.Validate func() error
+github.com/osmai4603-collab/accounting_engine/pkg/spi/standards StandardRequirement type github.com/osmai4603-collab/accounting_engine/pkg/spi/standards.StandardRequirement struct{ID string "json:\"id\""; Summary string "json:\"summary\""; Status github.com/osmai4603-collab/accounting_engine/pkg/spi/standards.RequirementStatus "json:\"status\""; Implementation string "json:\"implementation,omitempty\""; TestEvidence string "json:\"test_evidence,omitempty\""; Owner string "json:\"owner,omitempty\""; Phase string "json:\"phase,omitempty\""; Reason string "json:\"reason,omitempty\""; ReviewerID string "json:\"reviewer_id,omitempty\""; IndependentReviewer bool "json:\"independent_reviewer,omitempty\""; ReviewedAt string "json:\"reviewed_at,omitempty\""; ReviewEvidence string "json:\"review_evidence,omitempty\""; ApprovalEvidence string "json:\"approval_evidence,omitempty\""}
+github.com/osmai4603-collab/accounting_engine/pkg/spi/standards StandardRequirement.ApprovalEvidence string
 github.com/osmai4603-collab/accounting_engine/pkg/spi/standards StandardRequirement.ID string
 github.com/osmai4603-collab/accounting_engine/pkg/spi/standards StandardRequirement.Implementation string
+github.com/osmai4603-collab/accounting_engine/pkg/spi/standards StandardRequirement.IndependentReviewer bool
+github.com/osmai4603-collab/accounting_engine/pkg/spi/standards StandardRequirement.Owner string
+github.com/osmai4603-collab/accounting_engine/pkg/spi/standards StandardRequirement.Phase string
+github.com/osmai4603-collab/accounting_engine/pkg/spi/standards StandardRequirement.Reason string
+github.com/osmai4603-collab/accounting_engine/pkg/spi/standards StandardRequirement.ReviewEvidence string
+github.com/osmai4603-collab/accounting_engine/pkg/spi/standards StandardRequirement.ReviewedAt string
+github.com/osmai4603-collab/accounting_engine/pkg/spi/standards StandardRequirement.ReviewerID string
 github.com/osmai4603-collab/accounting_engine/pkg/spi/standards StandardRequirement.Status github.com/osmai4603-collab/accounting_engine/pkg/spi/standards.RequirementStatus
 github.com/osmai4603-collab/accounting_engine/pkg/spi/standards StandardRequirement.Summary string
 github.com/osmai4603-collab/accounting_engine/pkg/spi/standards StandardRequirement.TestEvidence string

@@ -33,6 +33,16 @@ const (
 	LessorFinanceLease LessorLeaseClassification = "finance"
 )
 
+// LessorClassificationEvidence records the host's lease classification and
+// its support at or before commencement.
+type LessorClassificationEvidence struct {
+	Decision       LessorLeaseClassification `json:"decision"`
+	Source         string                    `json:"source"`
+	Reference      string                    `json:"reference"`
+	AssessmentDate time.Time                 `json:"assessment_date"`
+	Rationale      string                    `json:"rationale"`
+}
+
 // OperatingLeaseContract holds a host-classified lessor operating lease and the
 // derived commencement balances. The leased asset remains on the lessor balance
 // sheet and is depreciated under the host's depreciation policy; lease income is
@@ -40,15 +50,16 @@ const (
 // incurred in obtaining the lease are added to the depreciated asset base and
 // expensed on the same straight-line basis as the lease income.
 type OperatingLeaseContract struct {
-	Reference            string         `json:"reference,omitempty"`
-	CommencementDate     time.Time      `json:"commencement_date"`
-	Currency             string         `json:"currency"`
-	Payments             []LeasePayment `json:"payments"`
-	AssetCost            types.Money    `json:"asset_cost"`
-	InitialDirectCosts   types.Money    `json:"initial_direct_costs"`
-	DepreciationPeriods  int            `json:"depreciation_periods"`
-	DepreciableAssetBase types.Money    `json:"depreciable_asset_base"`
-	TotalConsideration   types.Money    `json:"total_consideration"`
+	Reference              string                        `json:"reference,omitempty"`
+	CommencementDate       time.Time                     `json:"commencement_date"`
+	Currency               string                        `json:"currency"`
+	Payments               []LeasePayment                `json:"payments"`
+	AssetCost              types.Money                   `json:"asset_cost"`
+	InitialDirectCosts     types.Money                   `json:"initial_direct_costs"`
+	DepreciationPeriods    int                           `json:"depreciation_periods"`
+	DepreciableAssetBase   types.Money                   `json:"depreciable_asset_base"`
+	TotalConsideration     types.Money                   `json:"total_consideration"`
+	ClassificationEvidence *LessorClassificationEvidence `json:"classification_evidence,omitempty"`
 }
 
 // StraightLineLeasePeriod is one dated operating-lease income and asset
@@ -155,17 +166,19 @@ func (c OperatingLeaseContract) StraightLineSchedule() ([]StraightLineLeasePerio
 // the present value of the unguaranteed residual value, plus initial direct
 // costs, discounted at the implicit interest rate.
 type FinanceLeaseContract struct {
-	Reference             string          `json:"reference,omitempty"`
-	CommencementDate      time.Time       `json:"commencement_date"`
-	Currency              string          `json:"currency"`
-	ImplicitRate          decimal.Decimal `json:"implicit_rate"`
-	Payments              []LeasePayment  `json:"payments"`
-	UnguaranteedResidual  types.Money     `json:"unguaranteed_residual"`
-	InitialDirectCosts    types.Money     `json:"initial_direct_costs"`
-	AssetCarryingAmount   types.Money     `json:"asset_carrying_amount"`
-	NetInvestment         types.Money     `json:"net_investment"`
-	FairValueEquivalent   types.Money     `json:"fair_value_equivalent"`
-	DerecognitionGainLoss types.Money     `json:"derecognition_gain_loss"`
+	Reference              string                        `json:"reference,omitempty"`
+	CommencementDate       time.Time                     `json:"commencement_date"`
+	Currency               string                        `json:"currency"`
+	ImplicitRate           decimal.Decimal               `json:"implicit_rate"`
+	Payments               []LeasePayment                `json:"payments"`
+	UnguaranteedResidual   types.Money                   `json:"unguaranteed_residual"`
+	InitialDirectCosts     types.Money                   `json:"initial_direct_costs"`
+	AssetCarryingAmount    types.Money                   `json:"asset_carrying_amount"`
+	NetInvestment          types.Money                   `json:"net_investment"`
+	FairValueEquivalent    types.Money                   `json:"fair_value_equivalent"`
+	DerecognitionGainLoss  types.Money                   `json:"derecognition_gain_loss"`
+	ClassificationEvidence *LessorClassificationEvidence `json:"classification_evidence,omitempty"`
+	ImplicitRateEvidence   *LeaseDiscountRateEvidence    `json:"implicit_rate_evidence,omitempty"`
 }
 
 // FinanceLeasePeriod is one dated net-investment roll-forward. The closing

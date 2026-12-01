@@ -13,27 +13,45 @@ import (
 )
 
 type CurrentTaxFullInput struct {
-	CompanyID               uuid.UUID
-	PeriodEnd               time.Time
-	AccountingProfit        decimal.Decimal
-	PermanentAdditions      decimal.Decimal
-	PermanentDeductions     decimal.Decimal
-	TemporaryNetAdjustment  decimal.Decimal
-	TaxLossCarryforwardUsed decimal.Decimal
-	StatutoryRate           decimal.Decimal // e.g. 0.25
-	TaxCreditsApplied       decimal.Decimal
-	Currency                string
-	Jurisdiction            string
+	CompanyID                 uuid.UUID
+	PeriodEnd                 time.Time
+	AccountingProfit          decimal.Decimal
+	PermanentAdditions        decimal.Decimal
+	PermanentDeductions       decimal.Decimal
+	TemporaryNetAdjustment    decimal.Decimal
+	TaxLossCarryforwardUsed   decimal.Decimal
+	StatutoryRate             decimal.Decimal // e.g. 0.25
+	TaxCreditsApplied         decimal.Decimal
+	Currency                  string
+	Jurisdiction              string
+	TaxLawSourceReference     string
+	TaxableProfitSourceRef    string
+	AdjustmentsSourceRef      string
+	LossCarryforwardSourceRef string
+	TaxCreditsSourceRef       string
+	RateEnactedOn             time.Time
+	RateEffectiveFrom         time.Time
+	RateSourceReference       string
 }
 
 type CurrentTaxFullResult struct {
-	TaxableProfit       decimal.Decimal
-	GrossCurrentTax     decimal.Decimal
-	NetCurrentTax       decimal.Decimal
-	LossCarryforwardNet decimal.Decimal
-	EffectiveTaxRate    decimal.Decimal
-	Currency            string
-	Jurisdiction        string
+	TaxableProfit             decimal.Decimal
+	GrossCurrentTax           decimal.Decimal
+	NetCurrentTax             decimal.Decimal
+	LossCarryforwardNet       decimal.Decimal
+	TaxCreditsUsed            decimal.Decimal
+	TaxCreditsUnused          decimal.Decimal
+	EffectiveTaxRate          decimal.Decimal
+	Currency                  string
+	Jurisdiction              string
+	TaxLawSourceReference     string
+	TaxableProfitSourceRef    string
+	AdjustmentsSourceRef      string
+	LossCarryforwardSourceRef string
+	TaxCreditsSourceRef       string
+	RateEnactedOn             time.Time
+	RateEffectiveFrom         time.Time
+	RateSourceReference       string
 }
 
 // CalculateCurrentTaxFull computes full current tax including permanent/temporary
@@ -41,6 +59,21 @@ type CurrentTaxFullResult struct {
 func CalculateCurrentTaxFull(in CurrentTaxFullInput) (CurrentTaxFullResult, error) {
 	if in.CompanyID == uuid.Nil || in.PeriodEnd.IsZero() || strings.TrimSpace(in.Currency) == "" {
 		return CurrentTaxFullResult{}, errors.New("ias12: company id, period end, and currency are required")
+	}
+	if strings.TrimSpace(in.Jurisdiction) == "" || strings.TrimSpace(in.TaxLawSourceReference) == "" ||
+		strings.TrimSpace(in.TaxableProfitSourceRef) == "" || strings.TrimSpace(in.AdjustmentsSourceRef) == "" ||
+		strings.TrimSpace(in.RateSourceReference) == "" || in.RateEnactedOn.IsZero() || in.RateEffectiveFrom.IsZero() ||
+		in.RateEnactedOn.After(in.PeriodEnd) || in.RateEffectiveFrom.After(in.PeriodEnd) {
+		return CurrentTaxFullResult{}, errors.New("ias12: jurisdiction, tax-law and calculation sources, and an enacted effective rate are required")
+	}
+	if in.TaxLossCarryforwardUsed.IsPositive() && strings.TrimSpace(in.LossCarryforwardSourceRef) == "" {
+		return CurrentTaxFullResult{}, errors.New("ias12: loss carryforward source reference is required")
+	}
+	if in.TaxCreditsApplied.IsPositive() && strings.TrimSpace(in.TaxCreditsSourceRef) == "" {
+		return CurrentTaxFullResult{}, errors.New("ias12: tax-credit source reference is required")
+	}
+	if _, err := types.NewMoney(decimal.Zero, in.Currency); err != nil {
+		return CurrentTaxFullResult{}, err
 	}
 	if in.StatutoryRate.IsNegative() || in.StatutoryRate.GreaterThan(decimal.NewFromInt(1)) {
 		return CurrentTaxFullResult{}, errors.New("ias12: statutory rate must be between 0 and 1")
@@ -67,11 +100,12 @@ func CalculateCurrentTaxFull(in CurrentTaxFullInput) (CurrentTaxFullResult, erro
 		taxableProfit = decimal.Zero
 	}
 
-	grossTax := taxableProfit.Mul(in.StatutoryRate).Round(2)
-	netTax := grossTax.Sub(in.TaxCreditsApplied)
-	if netTax.IsNegative() {
-		netTax = decimal.Zero
-	}
+	minorUnits := int32(types.CurrencyMinorUnit(in.Currency))
+	taxableProfit = taxableProfit.Round(minorUnits)
+	grossTax := taxableProfit.Mul(in.StatutoryRate).Round(minorUnits)
+	taxCreditsUsed := decimal.Min(in.TaxCreditsApplied, grossTax)
+	taxCreditsUnused := in.TaxCreditsApplied.Sub(taxCreditsUsed)
+	netTax := grossTax.Sub(taxCreditsUsed)
 
 	etr := decimal.Zero
 	if !in.AccountingProfit.IsZero() {
@@ -79,28 +113,42 @@ func CalculateCurrentTaxFull(in CurrentTaxFullInput) (CurrentTaxFullResult, erro
 	}
 
 	return CurrentTaxFullResult{
-		TaxableProfit:       taxableProfit.Round(2),
-		GrossCurrentTax:     grossTax,
-		NetCurrentTax:       netTax.Round(2),
-		LossCarryforwardNet: lossCarryforwardUsed.Round(2),
-		EffectiveTaxRate:    etr,
-		Currency:            in.Currency,
-		Jurisdiction:        in.Jurisdiction,
+		TaxableProfit:             taxableProfit.Round(minorUnits),
+		GrossCurrentTax:           grossTax,
+		NetCurrentTax:             netTax.Round(minorUnits),
+		LossCarryforwardNet:       lossCarryforwardUsed.Round(minorUnits),
+		TaxCreditsUsed:            taxCreditsUsed.Round(minorUnits),
+		TaxCreditsUnused:          taxCreditsUnused.Round(minorUnits),
+		EffectiveTaxRate:          etr,
+		Currency:                  in.Currency,
+		Jurisdiction:              in.Jurisdiction,
+		TaxLawSourceReference:     in.TaxLawSourceReference,
+		TaxableProfitSourceRef:    in.TaxableProfitSourceRef,
+		AdjustmentsSourceRef:      in.AdjustmentsSourceRef,
+		LossCarryforwardSourceRef: in.LossCarryforwardSourceRef,
+		TaxCreditsSourceRef:       in.TaxCreditsSourceRef,
+		RateEnactedOn:             in.RateEnactedOn.UTC(),
+		RateEffectiveFrom:         in.RateEffectiveFrom.UTC(),
+		RateSourceReference:       in.RateSourceReference,
 	}, nil
 }
 
 type TaxPresentationInput struct {
-	CompanyID               types.CompanyID
-	PeriodStart             time.Time
-	PeriodEnd               time.Time
-	CurrentTaxAssets        decimal.Decimal
-	CurrentTaxLiabilities   decimal.Decimal
-	DeferredTaxAssets       decimal.Decimal
-	DeferredTaxLiabilities  decimal.Decimal
-	LegallyEnforceableRight bool // IAS 12.71 & 12.74 offsetting criterion
-	CurrentTaxExpense       decimal.Decimal
-	DeferredTaxExpense      decimal.Decimal
-	Currency                string
+	CompanyID                      types.CompanyID
+	PeriodStart                    time.Time
+	PeriodEnd                      time.Time
+	CurrentTaxAssets               decimal.Decimal
+	CurrentTaxLiabilities          decimal.Decimal
+	DeferredTaxAssets              decimal.Decimal
+	DeferredTaxLiabilities         decimal.Decimal
+	LegallyEnforceableRight        bool // IAS 12.71 & 12.74 offsetting criterion
+	CurrentTaxExpense              decimal.Decimal
+	DeferredTaxExpense             decimal.Decimal
+	Currency                       string
+	CurrentBalanceSourceReference  string
+	DeferredBalanceSourceReference string
+	ExpenseSourceReference         string
+	OffsetRightEvidenceReference   string
 }
 
 type TaxPresentationResult struct {
@@ -115,7 +163,14 @@ type TaxPresentationResult struct {
 // BuildTaxPresentationAndDisclosure applies IAS 12.71-76 offsetting rules and
 // emits a structured IAS 12.79-88 presentation disclosure.
 func BuildTaxPresentationAndDisclosure(in TaxPresentationInput) (TaxPresentationResult, error) {
-	if in.CompanyID == (types.CompanyID{}) || strings.TrimSpace(in.Currency) == "" {
+	if in.CompanyID == (types.CompanyID{}) || strings.TrimSpace(in.Currency) == "" ||
+		in.PeriodStart.IsZero() || in.PeriodEnd.IsZero() || in.PeriodStart.After(in.PeriodEnd) ||
+		strings.TrimSpace(in.CurrentBalanceSourceReference) == "" ||
+		strings.TrimSpace(in.DeferredBalanceSourceReference) == "" ||
+		strings.TrimSpace(in.ExpenseSourceReference) == "" ||
+		(in.LegallyEnforceableRight && strings.TrimSpace(in.OffsetRightEvidenceReference) == "") ||
+		in.CurrentTaxAssets.IsNegative() || in.CurrentTaxLiabilities.IsNegative() ||
+		in.DeferredTaxAssets.IsNegative() || in.DeferredTaxLiabilities.IsNegative() {
 		return TaxPresentationResult{}, errors.New("ias12: company id and currency are required")
 	}
 	res := TaxPresentationResult{
@@ -156,14 +211,18 @@ func BuildTaxPresentationAndDisclosure(in TaxPresentationInput) (TaxPresentation
 		Currency: in.Currency,
 		Version:  "1.0.0",
 		Data: map[string]any{
-			"legally_enforceable_offset": in.LegallyEnforceableRight,
-			"net_current_tax_asset":      res.NetCurrentTaxAsset.String(),
-			"net_current_tax_liability":  res.NetCurrentTaxLiability.String(),
-			"net_deferred_tax_asset":     res.NetDeferredTaxAsset.String(),
-			"net_deferred_tax_liability": res.NetDeferredTaxLiability.String(),
-			"current_tax_expense":        in.CurrentTaxExpense.String(),
-			"deferred_tax_expense":       in.DeferredTaxExpense.String(),
-			"total_tax_expense":          res.TotalTaxExpense.String(),
+			"current_balance_source_reference":  in.CurrentBalanceSourceReference,
+			"deferred_balance_source_reference": in.DeferredBalanceSourceReference,
+			"expense_source_reference":          in.ExpenseSourceReference,
+			"offset_right_evidence_reference":   in.OffsetRightEvidenceReference,
+			"legally_enforceable_offset":        in.LegallyEnforceableRight,
+			"net_current_tax_asset":             res.NetCurrentTaxAsset.String(),
+			"net_current_tax_liability":         res.NetCurrentTaxLiability.String(),
+			"net_deferred_tax_asset":            res.NetDeferredTaxAsset.String(),
+			"net_deferred_tax_liability":        res.NetDeferredTaxLiability.String(),
+			"current_tax_expense":               in.CurrentTaxExpense.String(),
+			"deferred_tax_expense":              in.DeferredTaxExpense.String(),
+			"total_tax_expense":                 res.TotalTaxExpense.String(),
 		},
 	}
 	return res, nil
