@@ -104,16 +104,16 @@
 
 | # | القاعدة المحاسبية | موقع التنفيذ | الحكم | الملاحظات |
 | :---: | --- | --- | :---: | --- |
-| 1 | **القيد المزدوج المتوازن** | [`posting/entry_validation.go`](../internal/kernel/posting/entry_validation.go) — `ValidateEntryDoubleEntry` | ✅ | يفحص `∑FunctionalDebit == ∑FunctionalCredit` بدقة `shopspring/decimal` مع معالجة التقريب |
+| 1 | **القيد المزدوج المتوازن** | [`entry_validation.go`](../internal/kernel/posting/entry_validation.go) — `ValidateEntryDoubleEntry` | ✅ | يفحص `∑FunctionalDebit == ∑FunctionalCredit` بدقة `shopspring/decimal` مع معالجة التقريب |
 | 2 | **حظر Float** | فحص AST آلي + `shopspring/decimal` حصرياً | ✅ | صفر استخدام لـ `float32`/`float64` في أي مسار مالي |
-| 3 | **تسوية بواقي التقريب** | [`posting/rounding.go`](../internal/kernel/posting/rounding.go) — `RoundEntryWithRoundingPolicy` | ✅ | يحسب `RoundingDifference`، يرفض بـ `ErrRoundingAccountRequired` عند غياب حساب التقريب، أو يولّد سطر تسوية صريح |
-| 4 | **حصانة القيد المرحّل** | [`posting/entry_validation.go`](../internal/kernel/posting/entry_validation.go) — `EnsureImmutable` | ✅ | يرفض تعديل أي قيد بحالة `Posted`/`Reversed`/`Cancelled` |
-| 5 | **صحة العكس** | [`posting/reversal.go`](../internal/kernel/posting/reversal.go) — `BuildReversalEntryAt` | ✅ | يعكس Debit↔Credit، يحفظ الأبعاد والعملات، يمنع العكس المزدوج والعكس الذاتي |
-| 6 | **إعادة تقييم العملات** | [`valuation/revaluation.go`](../internal/kernel/valuation/revaluation.go) — `RevaluationEngine` | ✅ | يقصر التقييم على `IsMonetary=true` + Asset/Liability، يستخدم سعر `CLOSING`، ينتج قيود `Adjusting` متوازنة |
-| 7 | **سلسلة التدقيق** | [`governance/audit_chain.go`](../internal/kernel/governance/audit_chain.go) — `CalculateHash` v2 | ✅ | SHA-256 مسبوق بالطول، 12 حقل دلالي، دقة ميكروثانية، تحقق من نقاط الفحص |
-| 8 | **آلة حالة القيد** | [`journal/entry.go`](../internal/kernel/journal/entry.go) — `ValidateTransition`, `AllowedTransitions` | ✅ | `Draft→Posted→Reversed`، `Draft→Cancelled`، لا انتقال آخر |
+| 3 | **تسوية بواقي التقريب** | [`rounding.go`](../internal/kernel/posting/rounding.go) — `RoundEntryWithRoundingPolicy` | ✅ | يحسب `RoundingDifference`، يرفض بـ `ErrRoundingAccountRequired` عند غياب حساب التقريب، أو يولّد سطر تسوية صريح |
+| 4 | **حصانة القيد المرحّل** | [`entry_validation.go`](../internal/kernel/posting/entry_validation.go) — `EnsureImmutable` | ✅ | يرفض تعديل أي قيد بحالة `Posted`/`Reversed`/`Cancelled` |
+| 5 | **صحة العكس** | [`reversal.go`](../internal/kernel/posting/reversal.go) — `BuildReversalEntryAt` | ✅ | يعكس Debit↔Credit، يحفظ الأبعاد والعملات، يمنع العكس المزدوج والعكس الذاتي |
+| 6 | **إعادة تقييم العملات** | [`revaluation.go`](../internal/kernel/valuation/revaluation.go) — `RevaluationEngine` | ✅ | يقصر التقييم على `IsMonetary=true` + Asset/Liability، يستخدم سعر `CLOSING`، ينتج قيود `Adjusting` متوازنة |
+| 7 | **سلسلة التدقيق** | [`audit_chain.go`](../internal/kernel/governance/audit_chain.go) — `CalculateHash` v2 | ✅ | SHA-256 مسبوق بالطول، 12 حقل دلالي، دقة ميكروثانية، تحقق من نقاط الفحص |
+| 8 | **آلة حالة القيد** | [`entry.go`](../internal/kernel/journal/entry.go) — `ValidateTransition`, `AllowedTransitions` | ✅ | `Draft→Posted→Reversed`، `Draft→Cancelled`، لا انتقال آخر |
 | 9 | **عزل الشركات** | كل دالة قراءة في `masterdata` + `posting` | ✅ | `CompanyID` مطلوب في كل استعلام ومفتاح قفل |
-| 10 | **اتساق العملات** | [`posting/pipeline.go`](../internal/kernel/posting/pipeline.go) — الخطوات 3-5 | ✅ | يفرض تطابق `FunctionalCurrency` مع الشركة، و`TransactionCurrency` مع السطر |
+| 10 | **اتساق العملات** | [`pipeline.go`](../internal/kernel/posting/pipeline.go) — الخطوات 3-5 | ✅ | يفرض تطابق `FunctionalCurrency` مع الشركة، و`TransactionCurrency` مع السطر |
 
 ### 3.2 الحكم المحاسبي الشامل
 
@@ -214,23 +214,23 @@
 
 | # | المهمة | الملف | التغيير المطلوب |
 | --- | --- | --- | --- |
-| 1.1.1 | تحديث KERNEL_RELEASE_SIGNOFF | [`reports/KERNEL_RELEASE_SIGNOFF.md`](reports/KERNEL_RELEASE_SIGNOFF.md) | إضافة تحذير `> [!CAUTION]` في أول الملف: "هذه الوثيقة **مُلغاة (`SUPERSEDED`)** بتاريخ 2026-11-27. القرار الساري في [`KERNEL_RELEASE_DECISION_2026-11-27.md`](KERNEL_RELEASE_DECISION_2026-11-27.md). ادعاءات Multi-Ledger و IFRS في هذه الوثيقة **غير مُثبتة** ولا تعكس حالة المشروع." |
+| 1.1.1 | تحديث KERNEL_RELEASE_SIGNOFF | [`KERNEL_RELEASE_SIGNOFF.md`](reports/KERNEL_RELEASE_SIGNOFF.md) | إضافة تحذير `> [!CAUTION]` في أول الملف: "هذه الوثيقة **مُلغاة (`SUPERSEDED`)** بتاريخ 2026-11-27. القرار الساري في [`KERNEL_RELEASE_DECISION_2026-11-27.md`](reports/KERNEL_RELEASE_DECISION_2026-11-27.md). ادعاءات Multi-Ledger و IFRS في هذه الوثيقة **غير مُثبتة** ولا تعكس حالة المشروع." |
 | 1.1.2 | تحديث عنوان SIGNOFF | نفس الملف | تغيير الحالة من `GO` إلى `SUPERSEDED — ملغاة` |
-| 1.1.3 | إضافة مرجع في RELEASE_DECISION | [`reports/KERNEL_RELEASE_DECISION_2026-11-27.md`](reports/KERNEL_RELEASE_DECISION_2026-11-27.md) سطر 4 | توضيح أن `KERNEL_RELEASE_SIGNOFF.md` ملغاة رسمياً |
+| 1.1.3 | إضافة مرجع في RELEASE_DECISION | [`KERNEL_RELEASE_DECISION_2026-11-27.md`](reports/KERNEL_RELEASE_DECISION_2026-11-27.md) سطر 4 | توضيح أن `KERNEL_RELEASE_SIGNOFF.md` ملغاة رسمياً |
 
 #### 1.2 إصلاح المراجع المفقودة
 
 | # | المرجع المفقود | المحال منه | الإجراء |
 | --- | --- | --- | --- |
 | 1.2.1 | `DOCS_CONFLICT_ANALYSIS.md` | [`KERNEL_SPECIFICATIONS_GAP_AND_DEFECT_ANALYSIS.md`](reports/KERNEL_SPECIFICATIONS_GAP_AND_DEFECT_ANALYSIS.md) سطر 3، [`KERNEL_RELEASE_DECISION`](reports/KERNEL_RELEASE_DECISION_2026-11-27.md) سطر 77 | **إنشاء** `docs/analysis/DOCS_CONFLICT_ANALYSIS.md` بملخص التضاربات المُكتشفة والمُغلقة |
-| 1.2.2 | `KERNEL_VS_DOCS_COMPARISON.md` | [`KERNEL_RELEASE_DECISION`](reports/KERNEL_RELEASE_DECISION_2026-11-27.md) سطر 102 | التحقق من وجوده في `docs/analysis/`؛ إن كان مفقوداً: إنشاؤه أو تحديث الرابط |
+| 1.2.2 | `KERNAL_VS_DOCS_COMPARISON.md` | [`KERNEL_RELEASE_DECISION`](reports/KERNEL_RELEASE_DECISION_2026-11-27.md) سطر 102 | التحقق من وجوده في `docs/analysis/`؛ إن كان مفقوداً: إنشاؤه أو تحديث الرابط |
 
 #### 1.3 تحديث MANIFEST.sha256
 
 ```bash
 # الأمر:
 cd docs/quality
-sha256sum QUALITY_GATES_CROSSWALK.md > /tmp/crosswalk_hash.txt
+sha256sum QUALITY_GATES_CROSSWALK.md > crosswalk_hash.txt
 # تحديث السطر المقابل في MANIFEST.sha256
 ```
 
@@ -355,7 +355,7 @@ done
 
 | # | المهمة | الملف | التغيير |
 | --- | --- | --- | --- |
-| 2.6.1 | مطابقة دقة الطابع الزمني | [`rules/ACCOUNTING_BUSINESS_RULES.md`](rules/ACCOUNTING_BUSINESS_RULES.md) سطر ~295 | تحديث `RULE-ACC-041` و`RULE-ACC-042` من `Timestamp.UnixNano()` والتأطير `v1\|...\|...\|...` إلى دقة **الميكروثانية** والتأطير **v2 length-prefixed** لتطابق `GOV-003` |
+| 2.6.1 | مطابقة دقة الطابع الزمني | [`ACCOUNTING_BUSINESS_RULES.md`](rules/ACCOUNTING_BUSINESS_RULES.md) سطر ~295 | تحديث `RULE-ACC-041` و`RULE-ACC-042` من `Timestamp.UnixNano()` والتأطير `v1\|...\|...\|...` إلى دقة **الميكروثانية** والتأطير **v2 length-prefixed** لتطابق `GOV-003` |
 
 #### 2.7 إزالة المصطلحات اللغوية الخاصة بـ Go
 
@@ -404,7 +404,7 @@ mkdir -p "$EVIDENCE_DIR"
 
 #### 3.3 ملء سجل التشغيل في COMPLIANCE_TEST_SUITE_INDEX §5
 
-**تحديث [`quality/COMPLIANCE_TEST_SUITE_INDEX.md`](quality/COMPLIANCE_TEST_SUITE_INDEX.md) §5 بالبيانات الفعلية:**
+**تحديث [`COMPLIANCE_TEST_SUITE_INDEX.md`](quality/COMPLIANCE_TEST_SUITE_INDEX.md) §5 بالبيانات الفعلية:**
 
 ```markdown
 | Run ID | Commit | Environment | Test ID / Group | Command | Result | Evidence URI / Path | Date | Reviewer |
@@ -418,7 +418,7 @@ mkdir -p "$EVIDENCE_DIR"
 
 | # | المهمة | الملف | التغيير |
 | --- | --- | --- | --- |
-| 3.4.1 | تحديث Commit | [`quality/SCOPE_PROFILE_KERNEL_v1.md`](quality/SCOPE_PROFILE_KERNEL_v1.md) §1 | تحديث من `e3318e4` إلى الـ Commit النهائي |
+| 3.4.1 | تحديث Commit | [`SCOPE_PROFILE_KERNEL_v1.md`](quality/SCOPE_PROFILE_KERNEL_v1.md) §1 | تحديث من `e3318e4` إلى الـ Commit النهائي |
 | 3.4.2 | ملء Lead Assessor | نفس الملف §9 | تحديث `Pending` بالاسم الفعلي |
 | 3.4.3 | ملء Independent Reviewer | نفس الملف §9 | تعيين مراجع مستقل |
 | 3.4.4 | ملء Approval Authority | نفس الملف §9 | تعيين جهة الاعتماد |

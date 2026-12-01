@@ -5,8 +5,8 @@
 | رمز الخطة | `AE-PLAN-MODULES-COMPLETE-1.0` |
 | تاريخ الخطة / آخر مراجعة | 2026-11-29 / 2026-12-01 |
 | الحالة | قيد التنفيذ في `accountant_engine`؛ الخطة ليست شهادة امتثال أو موافقة إصدار |
-| المستودع المرجعي | `/home/osm/StudioProjects/cashflow_system/accountant_engine` |
-| مستودع المقارنة خارج النطاق | `/home/osm/StudioProjects/cashflow_system/accounting_engine` |
+| المستودع المرجعي | المستودع الحالي (`.`) |
+| مستودع المقارنة خارج النطاق | مستودع شقيق (`../accounting_engine`) |
 | تحليل الفجوات الحالي | [تحليل اكتمال الوحدات المعيارية — 2026-12-01](../analysis/MODULES_COMPLETENESS_ASSESSMENT_2026-12-01.md) |
 | تحليل سابق | [تحليل اكتمال الوحدات المعيارية — 2026-11-29](../analysis/MODULES_STANDARD_COMPLETENESS_ANALYSIS.md) |
 | المعيار الداخلي الحاكم | [مواصفة بوابات الجودة](../quality/QUALITY_GATES_SPECIFICATION.md) |

@@ -26,7 +26,7 @@
 ## Commands planned
 
 - `POSTGRES_URL=<isolated PostgreSQL 16> go test ./... -count=1 -skip='^TestPostingLatencySLO$'`
-- `cd test/external_consumer && GOCACHE=/tmp/accountant_engine_remediation_gocache go test ./... -count=1`
+- `cd test/external_consumer && go test ./... -count=1` (استخدمت بيئة التشغيل مخبأ Go المؤقت الافتراضي)
 - `go test -race ./internal/kernel/... ./test/concurrency/... -count=1`
 - `go test ./internal/kernel/... -shuffle=on -count=10`
 - `./scripts/verify_architecture.sh`

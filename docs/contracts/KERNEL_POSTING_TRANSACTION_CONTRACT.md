@@ -97,8 +97,8 @@
 
 - اختبارات النواة: `internal/kernel/posting/transaction_contract_test.go`.
 - مجموعة العقد المحايدة: `test/contract_parity/phase7_transaction_contract_test.go`.
-- نتائج المحولين: [`docs/reports/contract_parity_report.md`](../reports/contract_parity_report.md) و`test/contract_parity/parity_report.md`.
-- حقن الأعطال: [`docs/reports/fault_injection_report.md`](../reports/fault_injection_report.md).
+- نتائج المحولين: [`contract_parity_report.md`](../reports/contract_parity_report.md) و`test/contract_parity/parity_report.md`.
+- حقن الأعطال: [`fault_injection_report.md`](../reports/fault_injection_report.md).
 - القرارات والقيود: [`KERNEL_REMEDIATION_PHASE7_REPORT.md`](../reports/KERNEL_FINAL_VERIFICATION_REPORT.md).
 
 ## 9. الحكم

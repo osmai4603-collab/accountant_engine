@@ -1,13 +1,13 @@
 # تقرير اختبار الطفرات الموجه — Targeted Mutation Testing Report
 
-> **حالة التقرير:** سجل اختبار الطفرات الدلالية الموجهة (`scripts/run_mutation_tests.sh`) — تم توسيعه في 2026-11-27 من 8 إلى **11 طفرة حرجة (11/11 Killed — 100.0%)** بإضافة `MUT-09` (`PST-008`) و`MUT-10` (`MONEY-025`) و`MUT-11` (`MD-010`). المرجع التاريخي السابق كان (8/8 Killed). راجع [مقارنة kernel بـ docs](../../docs/analysis/KERNEL_VS_DOCS_COMPARISON.md).
+> **حالة التقرير:** سجل اختبار الطفرات الدلالية الموجهة (`scripts/run_mutation_tests.sh`) — تم توسيعه في 2026-11-27 من 8 إلى **11 طفرة حرجة (11/11 Killed — 100.0%)** بإضافة `MUT-09` (`PST-008`) و`MUT-10` (`MONEY-025`) و`MUT-11` (`MD-010`). المرجع التاريخي السابق كان (8/8 Killed). راجع [KERNAL_VS_DOCS_COMPARISON.md](../../docs/analysis/KERNAL_VS_DOCS_COMPARISON.md).
 
 - **رمز التقرير:** `AE-REP-KERNEL-MUTATION-V12`
 - **الإصدار المستهدف:** Kernel Remediation Verification (Phase 12+)
 - **تاريخ التحديث:** 2026-11-27
 - **المنهجية:** اختبار الطفرات الدلالية الموجهة (Targeted Semantic Business Rule Mutation Testing) عبر سكربت تشغيل آلي قابل لإعادة الإنتاج (`scripts/run_mutation_tests.sh`).
 - **الحالة:** PASS (نسبة قتل الطفرات الحرجة: 100.0% — 11/11 Killed، 0 Survived)
-- **أمر إعادة التشغيل المعتمد:** `./scripts/run_mutation_tests.sh /tmp/mutation_run.log`
+- **أمر إعادة التشغيل المعتمد:** `./scripts/run_mutation_tests.sh mutation_run.log`
 
 ---
 
@@ -37,5 +37,5 @@
 - **الطفرات التي تم قتلها (Killed):** 11
 - **الطفرات الناجية (Survived):** 0
 - **نسبة قتل الطفرات (Mutation Score):** **100.0%** (متجاوزة المستهدف المحدد في الخطة ≥85%).
-- **الدليل التنفيذي:** تم توفير السكربت `scripts/run_mutation_tests.sh` لضمان استقلالية الفحص وخلوه من الاعتماد على النتائج المحفوظة يدوياً؛ يتم حفظ السجلات التفصيلية لكل عملية حقن طفرة واستعادتها في `/tmp/mutation_run.log`.
+- **الدليل التنفيذي:** تم توفير السكربت `scripts/run_mutation_tests.sh` لضمان استقلالية الفحص وخلوه من الاعتماد على النتائج المحفوظة يدوياً؛ يكتب السجلات التفصيلية لكل عملية حقن طفرة واستعادتها إلى الملف المحدد عند التشغيل.
 - **إغلاق الفجوة المرتبطة:** تم إغلاق الفجوة `G-005` بالكامل وتوسيعها في موجات التحصين `1–5` لتغطي `PST-008` و`MONEY-025` و`MD-010`.

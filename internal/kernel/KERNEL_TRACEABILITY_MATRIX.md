@@ -1,6 +1,6 @@
 # مصفوفة التتبع المحاسبي — Kernel Traceability Matrix v12
 
-> **حالة الوثيقة:** سجل تتبع تاريخي للإصدار v12، وليس دليلاً سارياً لاعتماد الإصدار. قرار الإصدار الحالي مُلغى في [وثيقة الاعتماد](../../docs/reports/KERNEL_RELEASE_SIGNOFF.md)؛ راجع [مقارنة kernel بـ docs](../../docs/analysis/KERNEL_VS_DOCS_COMPARISON.md). الربط مع متطلبات الجودة وسيناريوهات العقد في [فهرس التتبع الموحّد](../../docs/quality/TEST_TRACEABILITY_INDEX.md). أسماء `Test...`/`Fuzz...` أدناه تُستخدم للتحقق الاسمي داخل `internal/kernel` فقط.
+> **حالة الوثيقة:** سجل تتبع تاريخي للإصدار v12، وليس دليلاً سارياً لاعتماد الإصدار. قرار الإصدار الحالي مُلغى في [وثيقة الاعتماد](../../docs/reports/KERNEL_RELEASE_SIGNOFF.md)؛ راجع [KERNAL_VS_DOCS_COMPARISON.md](../../docs/analysis/KERNAL_VS_DOCS_COMPARISON.md). الربط مع متطلبات الجودة وسيناريوهات العقد في [فهرس التتبع الموحّد](../../docs/quality/TEST_TRACEABILITY_INDEX.md). أسماء `Test...`/`Fuzz...` أدناه تُستخدم للتحقق الاسمي داخل `internal/kernel` فقط.
 
 - **رمز الوثيقة:** `AE-TRACE-KERNEL-V12`
 - **الإصدار المستهدف:** Kernel v12 Final Stabilization & Acceptance 10/10

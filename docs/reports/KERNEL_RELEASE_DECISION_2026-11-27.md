@@ -1,7 +1,7 @@
 # وثيقة قرار الإصدار — `2026-11-27` *(مسودة قرار: `NO-GO` — غير موقّعة)*
 
 - **القرار الساري:** **`NO-GO`**. لا يوجد إذن نشر أو إصدار مستقر، ولا توقيع اعتماد سارٍ.
-- **الغرض:** وثيقة قرار جديدة بديلة عن [وثيقة الاعتماد الملغاة رسمياً (`SUPERSEDED`)](KERNEL_RELEASE_SIGNOFF.md) بعد تصحيح تضاربات [`KERNEL_VS_DOCS_COMPARISON.md`](../analysis/KERNEL_VS_DOCS_COMPARISON.md). هذه الوثيقة **تسجّل الحالة** ولا تمنح اعتماداً. (`KERNEL_RELEASE_SIGNOFF.md` ملغاة رسمياً ولا تُعد إذن نشر).
+- **الغرض:** وثيقة قرار جديدة بديلة عن [وثيقة الاعتماد الملغاة رسمياً (`SUPERSEDED`)](KERNEL_RELEASE_SIGNOFF.md) بعد تصحيح تضاربات [`KERNAL_VS_DOCS_COMPARISON.md`](../analysis/KERNAL_VS_DOCS_COMPARISON.md). هذه الوثيقة **تسجّل الحالة** ولا تمنح اعتماداً. (`KERNEL_RELEASE_SIGNOFF.md` ملغاة رسمياً ولا تُعد إذن نشر).
 - **المرجع الحاكم للبوابات:** [مواصفة بوابات الجودة](../quality/QUALITY_GATES_SPECIFICATION.md) — `G01–G11`. أنظمة `G1–G15` و`A–O` تاريخية؛ راجع [جدول الربط](../quality/QUALITY_GATES_CROSSWALK.md).
 - **المرجع الحاكم للأدلة:** [دليل الأدلة والتقييم](../quality/EVIDENCE_AND_SCORING_GUIDE.md) و[فهرس اختبارات المطابقة](../quality/COMPLIANCE_TEST_SUITE_INDEX.md).
 
@@ -17,7 +17,7 @@
 | بصمة الشجرة بعد جمع الأدلة | `d7075de17c19ce5559ee12cb99ec4b9b021328dbb04af5f2c27c9e4e0eba1acd` |
 | البيئة | `go version go1.26.3 linux/amd64`، Linux amd64 |
 | الوقت (UTC) | `2026-11-27T03:49:57Z` |
-| مكان الأدلة | [`docs/evidence/2026-11-27/`](../evidence/2026-11-27/) |
+| مكان الأدلة | [`2026-11-27/`](../evidence/2026-11-27/) |
 
 > [!WARNING]
 > **البصمتان مختلفتان:** ملفات أخرى كانت تُعدَّل في المستودع أثناء جمع الأدلة (حالات `EntryCancelled`، حقول `IsMonetary`، وتعديلات `masterdata`). لذلك كل نتيجة أدناه هي **لقطة لحظية** وليست دليل اعتماد قابل للإعادة باستعمال `HEAD` وحده. لا يجوز إصدار `GO` قبل تجميد الشجرة وإعادة التشغيل.
@@ -82,7 +82,7 @@
 
 1. تجميد شجرة العمل، والالتزام بـ Commit واحد، وتسجيل `HEAD` + بصمة الشجرة + البيئة.
 2. إصلاح فشل `TestPhase11_PublicLedgerBridgePreservesReferenceFieldContract` وإثبات إعادة التشغيل.
-3. إعادة تشغيل الأوامر العشرة في [`docs/evidence/2026-11-27/`](../evidence/2026-11-27/) بعد التجميد، مع Run ID وArtifacts محفوظة.
+3. إعادة تشغيل الأوامر العشرة في [`2026-11-27/`](../evidence/2026-11-27/) بعد التجميد، مع Run ID وArtifacts محفوظة.
 4. ملء سجل التشغيل في [COMPLIANCE_TEST_SUITE_INDEX §5](../quality/COMPLIANCE_TEST_SUITE_INDEX.md) لكل ثابت حرج، وتحديث [MANIFEST.sha256](../quality/MANIFEST.sha256) بعد أي تعديل.
 5. إغلاق `G01` و`G03` و`G05` و`G08` و`G11` بأدلة E3/E4، ثم إصدار وثيقة اعتماد جديدة بتوقيع جهة معتمدة معلومة.
 
@@ -99,7 +99,7 @@
 
 ## 6. دليل التنقّل
 
-- [`KERNEL_VS_DOCS_COMPARISON.md`](../analysis/KERNEL_VS_DOCS_COMPARISON.md) — تحليل التضاربات وسجل الإصلاحات.
+- [`KERNAL_VS_DOCS_COMPARISON.md`](../analysis/KERNAL_VS_DOCS_COMPARISON.md) — تحليل التضاربات وسجل الإصلاحات.
 - [`TEST_TRACEABILITY_INDEX.md`](../quality/TEST_TRACEABILITY_INDEX.md) — جدول الربط الموحّد `REF-*` ↔ `RULE-KERNEL` ↔ أسماء الاختبارات.
 - [`QUALITY_GATES_CROSSWALK.md`](../quality/QUALITY_GATES_CROSSWALK.md) — أنظمة الترقيم الأربعة.
 - [`KERNEL_RELEASE_SIGNOFF.md`](KERNEL_RELEASE_SIGNOFF.md) — الاعتماد القديم الملغى.

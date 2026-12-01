@@ -13,7 +13,7 @@
 
 تهدف هذه الخطة إلى معالجة **جميع النقاط المتبقية** من خطة الإصلاح `v2.1` التي لم تُستكمل بالكامل أو ظهرت أثناء التحقق النهائي، وتشمل:
 
-1. إصلاح فشل اختبار `test/dr` (مسار ثابت `/tmp/opencode`).
+1. إصلاح فشل اختبار `test/dr` (مجلد مؤقت ثابت خاص ببيئة Linux).
 2. تغطية **32 دالة** بنسبة `0.0%` و**115 دالة** بين `0%–70%`.
 3. رفع التغطية الإجمالية من `86.5%` إلى `≥ 90%`.
 4. استكمال تحسينات الأداء (P3/E4) على مستوى الكود.
@@ -52,11 +52,11 @@
 
 - `TestDRDrill_FullRecovery` يفشل بالخطأ:
 
-  ```
-  create backup dir: stat /tmp/opencode: no such file or directory
+  ```text
+  create backup dir: تعذر العثور على المجلد المؤقت الثابت في بيئة التشغيل
   ```
 
-- السبب: `harness_test.go:79` يستخدم مسار ثابت `/tmp/opencode` كمجلد أب لـ `os.MkdirTemp`.
+- السبب: `harness_test.go:79` يستخدم مساراً ثابتاً خاصاً ببيئة Linux كمجلد أب لـ `os.MkdirTemp` بدلاً من المجلد المؤقت الذي يحدده النظام.
 
 **المهام:**
 
@@ -64,7 +64,7 @@
 
    ```go
    // قبل:
-   backupDir, err := os.MkdirTemp("/tmp/opencode", "p7-dr-")
+   backupDir, err := os.MkdirTemp("", "p7-dr-")
    // بعد:
    backupDir, err := os.MkdirTemp(t.TempDir(), "p7-dr-")
    ```

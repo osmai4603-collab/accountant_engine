@@ -2,8 +2,8 @@
 
 **نوع التقرير:** تحليل مستقل للمصداقية والاكتمال، وليس شهادة امتثال.  
 **تاريخ التحليل:** 2026-11-29  
-**المشروع محل التحليل:** `/home/osm/StudioProjects/cashflow_system/accountant_engine`  
-**مشروع المقارنة وإعادة الهيكلة:** `/home/osm/StudioProjects/cashflow_system/accounting_engine`  
+**المشروع محل التحليل:** المستودع الحالي (`.`)
+**مشروع المقارنة وإعادة الهيكلة:** مستودع شقيق خارج النطاق (`../accounting_engine`)
 **إصدار Go:** `go1.26.3`  
 **commit محل التحليل:** `fac36d6`  
 **commit مشروع المقارنة:** `4d97797`
@@ -205,7 +205,7 @@
 | IAS 12 full current tax/presentation | مدعومة كمتطلبات Limited في [`module.go`](../../modules/ias12/module.go)، والدوال موجودة في [`enterprise.go`](../../modules/ias12/enterprise.go) | مدرجة كـNot Implemented في [`module.go`](../../../accounting_engine/modules/ias12/module.go) | عدم اكتمال تتبع القدرات |
 | IFRS 16 DisclosureProvider | مدعوم في [`enterprise.go`](../../modules/ifrs16/enterprise.go) | مدرج كغير منفذ في نموذج المشروع المعاد | اختلاف عقد API/حالة دائمة |
 
-المصادر القديمة في [`docs/ENGINE_COMPLIANCE_MATRIX.md`](../../../accounting_engine/docs/ENGINE_COMPLIANCE_MATRIX.md) تصنف كثيراً من هذه القدرات بأنها غير منفذة، بينما الوصفات الجديدة تصفها كمنفذة أو مقيّدة. لا يمكن اعتبار هذه الحالات اجتيازاً موحداً ما لم تُولّد مصفوفة تتبع واحدة من commit واحد.
+المصادر القديمة في [`ENGINE_COMPLIANCE_MATRIX.md`](../../../accounting_engine/docs/ENGINE_COMPLIANCE_MATRIX.md) تصنف كثيراً من هذه القدرات بأنها غير منفذة، بينما الوصفات الجديدة تصفها كمنفذة أو مقيّدة. لا يمكن اعتبار هذه الحالات اجتيازاً موحداً ما لم تُولّد مصفوفة تتبع واحدة من commit واحد.
 
 ---
 

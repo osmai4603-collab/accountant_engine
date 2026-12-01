@@ -1,12 +1,12 @@
 # سجل استثناءات التغطية وفروع الدفاع المعماري — Kernel Coverage Exceptions & Defensive Branches
 
-> **حالة الوثيقة:** محدّثة بتاريخ 2026-11-27 لتعكس القياس الفعلي بعد استكمال موجات التحصين (1–5). تم إغلاق الاستثناءات التاريخية السابقة لحزمتي `journal` و`ledger` بعد تجاوز جميع حزم النواة عتبة **90%**، وبلغت التغطية الإجمالية للنواة **92.9%**. راجع [مقارنة kernel بـ docs](../../docs/analysis/KERNEL_VS_DOCS_COMPARISON.md) و[تقرير الفجوات](../../docs/reports/KERNEL_SPECIFICATIONS_GAP_AND_DEFECT_ANALYSIS.md).
+> **حالة الوثيقة:** محدّثة بتاريخ 2026-11-27 لتعكس القياس الفعلي بعد استكمال موجات التحصين (1–5). تم إغلاق الاستثناءات التاريخية السابقة لحزمتي `journal` و`ledger` بعد تجاوز جميع حزم النواة عتبة **90%**، وبلغت التغطية الإجمالية للنواة **92.9%**. راجع [KERNAL_VS_DOCS_COMPARISON.md](../../docs/analysis/KERNAL_VS_DOCS_COMPARISON.md) و[تقرير الفجوات](../../docs/reports/KERNEL_SPECIFICATIONS_GAP_AND_DEFECT_ANALYSIS.md).
 
 - **رمز الوثيقة:** `AE-DOC-KERNEL-COVERAGE-EXCEPTIONS`
 - **الإصدار المستهدف:** Kernel Hardening Waves 1–5
 - **تاريخ التحديث:** 2026-11-27
 - **الحالة:** محدّث — جميع حزم النواة تستوفي عتبة ≥90% (لا توجد استثناءات نشطة دون 90%)
-- **أمر استخراج التغطية المعتمد للنواة:** `go test ./internal/kernel/... -count=1 -coverprofile=/tmp/kernel_final.cov && go tool cover -func=/tmp/kernel_final.cov`
+- **أمر استخراج التغطية المعتمد للنواة:** `go test ./internal/kernel/... -count=1 -coverprofile=kernel_final.cov && go tool cover -func=kernel_final.cov`
 
 ---
 
