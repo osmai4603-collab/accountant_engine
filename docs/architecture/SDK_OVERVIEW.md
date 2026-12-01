@@ -117,9 +117,9 @@ internal/orbitals/sdkapplication/
 | الملف | الأسطر تقريباً | المسؤولية الدقيقة |
 | --- | ---: | --- |
 | `doc.go` | 7 | تعريف الحزمة وميثاق الاستيراد والمرجعية (`AE-PLAN-STEP-P0/P0-02`) |
-| `engine.go` | 82 | تعريف `Engine` و`StandardsService` و`LedgerService` و`ReportingService` و`GovernanceService` و`EventIngestionService`، ودالتَي الوصول الاختياريتين `YearEndClosing` / `SubledgerARAP` |
-| `builder.go` | 560 | `EngineBuilder`، `NewBuilder`، `Build`، `preflight`، دورة حياة الوحدات، `engineInstance` وكل تطبيقات الخدمات الافتراضية/المعطلة |
-| `options.go` | 130 | 9 خيارات `Option` مع تحقق من الـ nil ونوعه |
+| `engine.go` | 143 | تعريف `Engine` و`StandardsService` و`LedgerService` و`ReportingService` و`GovernanceService` و`EventIngestionService` و`EventStatusQuery`/`EventStatus`، ودالتَي الوصول الاختياريتين `YearEndClosing` / `SubledgerARAP` |
+| `builder.go` | 604 | `EngineBuilder`، `NewBuilder`، `Build`، `preflight`، دورة حياة الوحدات، `engineInstance` وكل تطبيقات الخدمات الافتراضية/المعطلة |
+| `options.go` | 163 | خيارات `Option` مع تحقق من الـ nil ونوعه |
 | `posting_config.go` | 63 | `PostingConfig` + `validatePostingConfig` + كشف القيم nil المُغلَّفة (typed-nil) |
 | `bootstrap_capabilities.go` | 140 | 6 قدرات قلاعية + رسائل خطأ قابلة للتنفيذ |
 | `module_ports.go` | 31 | بناء `standards.ModulePorts` من `storage.Ports` + `useCases` |
@@ -201,7 +201,7 @@ flowchart TD
 5. **خدمة الأحداث**
    - `newDefaultEventService(b.ports.Events.Idempotency, b.ports.Events.Mappings, eventRouter, publicMasterData, b.useCases, b.authorizer != nil, waitTimeout, waitInterval)`.
    - Logical AND مهم: وجود `Authorizer` يجعل `requirePrincipal = true` في كل من خدمة الأحداث وخدمة القيود.
-6. **`engineInstance`** يُجمَّع مع كل المراجع، ويُكتشف `yearEndClosing` عبر تحقق نوعي من `useCases`.
+6. **`engineInstance`** يُجمَّع مع كل المراجع، ويُكتشف `yearEndClosing` عبر تحقق نوعي من `useCases`، وتُبنى `arapService` عند تفعيل `WithSubledgerARAP`.
 
 ---
 
@@ -227,7 +227,7 @@ type Engine interface {
 | `Ledger()` | `PostEntry` / `GetEntry` / `ReverseEntry` | `defaultLedgerService{useCases, requirePrincipal}` | دائماً متاحة لأن `useCases` إلزامي |
 | `Reporting()` | 6 دوال تقارير | `defaultReportingService{store}` | `disabledReportingService` → `ErrCapabilityNotImplemented` |
 | `Governance()` | `RecordAuditLog` / `GetApprovalFingerprint` | `defaultGovernanceService{store}` | `disabledGovernanceService` → نفس الخطأ |
-| `Events()` | `ProcessEvent` | `defaultEventService` | متاحة دائماً، لكنها ترفض مفاتيح idempotency إذا لم تُوفَّر المخازن |
+| `Events()` | `ProcessEvent` / `GetEventStatus` | `defaultEventService` | متاحة دائماً، لكن `ProcessEvent` يرفض مفاتيح idempotency إذا لم تُوفَّر المخازن، و`GetEventStatus` يفشل بـ `ErrIdempotencyStateUnavailable` |
 | `Standards()` | `Registry` / `Diagnostics` / `HasCapability` / `Scheduler` | `defaultStandardsService` | دائماً متاحة |
 | `Scheduler()` | `standards.SchedulerPort` | نفس مجدول `Standards()` | دائماً متاحة |
 
@@ -271,7 +271,7 @@ type Engine interface {
   provider, ok := engine.(interface{ YearEndClosing() publicapplication.YearEndClosingService })
   ```
 
-  إن لم يُنفّذ المحرك هذه الدالة أو أعاد `nil` → `ErrCapabilityNotImplemented`. (راجع القسم 14 بخصوص الحالة الراهنة).
+  إن لم يُنفّذ المحرك هذه الدالة أو أعاد `nil` → `ErrCapabilityNotImplemented`. `YearEndClosing` و`SubledgerARAP` موصولتان فعلياً: الأولى عبر `applicationService` عند توفر متجر الإقفال و`TxRunner`، والثانية تُبنى في `Build` عند `WithSubledgerARAP`. (راجع القسم 14 في `SDK_INTERNALS_AND_LIFECYCLE.md`).
 
 ### 6.6 الإغلاق (`builder.go:304`)
 
@@ -362,6 +362,18 @@ for _, note := range diag.DisabledReasons {
 }
 if err := engine.CloseWithContext(ctx); err != nil { log.Print(err) }
 ```
+
+### 12.6 استعلام حالة استيعاب حدث
+
+```go
+status, err := engine.Events().GetEventStatus(ctx, sdk.EventStatusQuery{
+    CompanyID: companyID, SourceSystem: "billing-api", IdempotencyKey: "sale-2-v1",
+})
+if errors.Is(err, sdk.ErrIdempotencyRecordNotFound) { /* لم يُستوعب بعد */ }
+log.Printf("event status: %s (entry=%s)", status.Status, status.EntryID)
+```
+
+> الاستعلام للقراءة فقط: لا يطالب بالمفتاح ولا يغيّر حالته. استخدمه لاكتشاف `completed` و`retryable_failure` و`terminal_failure` قبل إعادة الإرسال.
 
 ---
 

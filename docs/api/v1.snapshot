@@ -791,8 +791,25 @@ github.com/osmai4603-collab/accounting_engine/pkg/sdk ErrIdempotencyTerminalFail
 github.com/osmai4603-collab/accounting_engine/pkg/sdk ErrIdempotencyTerminalFailure.Error func() string
 github.com/osmai4603-collab/accounting_engine/pkg/sdk ErrStoragePortsRequired var github.com/osmai4603-collab/accounting_engine/pkg/sdk.ErrStoragePortsRequired error
 github.com/osmai4603-collab/accounting_engine/pkg/sdk ErrStoragePortsRequired.Error func() string
-github.com/osmai4603-collab/accounting_engine/pkg/sdk EventIngestionService type github.com/osmai4603-collab/accounting_engine/pkg/sdk.EventIngestionService interface{ProcessEvent(ctx context.Context, event github.com/osmai4603-collab/accounting_engine/pkg/api/v1/events.AccountingEvent) (github.com/osmai4603-collab/accounting_engine/pkg/api/v1/journal.JournalEntry, error)}
+github.com/osmai4603-collab/accounting_engine/pkg/sdk EventIngestionService type github.com/osmai4603-collab/accounting_engine/pkg/sdk.EventIngestionService interface{GetEventStatus(ctx context.Context, query github.com/osmai4603-collab/accounting_engine/pkg/sdk.EventStatusQuery) (github.com/osmai4603-collab/accounting_engine/pkg/sdk.EventStatus, error); ProcessEvent(ctx context.Context, event github.com/osmai4603-collab/accounting_engine/pkg/api/v1/events.AccountingEvent) (github.com/osmai4603-collab/accounting_engine/pkg/api/v1/journal.JournalEntry, error)}
+github.com/osmai4603-collab/accounting_engine/pkg/sdk EventIngestionService.GetEventStatus func(ctx context.Context, query github.com/osmai4603-collab/accounting_engine/pkg/sdk.EventStatusQuery) (github.com/osmai4603-collab/accounting_engine/pkg/sdk.EventStatus, error)
 github.com/osmai4603-collab/accounting_engine/pkg/sdk EventIngestionService.ProcessEvent func(ctx context.Context, event github.com/osmai4603-collab/accounting_engine/pkg/api/v1/events.AccountingEvent) (github.com/osmai4603-collab/accounting_engine/pkg/api/v1/journal.JournalEntry, error)
+github.com/osmai4603-collab/accounting_engine/pkg/sdk EventStatus type github.com/osmai4603-collab/accounting_engine/pkg/sdk.EventStatus struct{CompanyID github.com/osmai4603-collab/accounting_engine/pkg/api/v1/types.CompanyID; SourceSystem string; IdempotencyKey string; EventType string; Status string; FailureClass string; FailureReason string; EntryID github.com/osmai4603-collab/accounting_engine/pkg/api/v1/types.JournalEntryID; PayloadHash string; PayloadHashVersion string}
+github.com/osmai4603-collab/accounting_engine/pkg/sdk EventStatus.CompanyID github.com/osmai4603-collab/accounting_engine/pkg/api/v1/types.CompanyID
+github.com/osmai4603-collab/accounting_engine/pkg/sdk EventStatus.EntryID github.com/osmai4603-collab/accounting_engine/pkg/api/v1/types.JournalEntryID
+github.com/osmai4603-collab/accounting_engine/pkg/sdk EventStatus.EventType string
+github.com/osmai4603-collab/accounting_engine/pkg/sdk EventStatus.FailureClass string
+github.com/osmai4603-collab/accounting_engine/pkg/sdk EventStatus.FailureReason string
+github.com/osmai4603-collab/accounting_engine/pkg/sdk EventStatus.IdempotencyKey string
+github.com/osmai4603-collab/accounting_engine/pkg/sdk EventStatus.PayloadHash string
+github.com/osmai4603-collab/accounting_engine/pkg/sdk EventStatus.PayloadHashVersion string
+github.com/osmai4603-collab/accounting_engine/pkg/sdk EventStatus.SourceSystem string
+github.com/osmai4603-collab/accounting_engine/pkg/sdk EventStatus.Status string
+github.com/osmai4603-collab/accounting_engine/pkg/sdk EventStatusQuery type github.com/osmai4603-collab/accounting_engine/pkg/sdk.EventStatusQuery struct{CompanyID github.com/osmai4603-collab/accounting_engine/pkg/api/v1/types.CompanyID; SourceSystem string; IdempotencyKey string; LedgerID string}
+github.com/osmai4603-collab/accounting_engine/pkg/sdk EventStatusQuery.CompanyID github.com/osmai4603-collab/accounting_engine/pkg/api/v1/types.CompanyID
+github.com/osmai4603-collab/accounting_engine/pkg/sdk EventStatusQuery.IdempotencyKey string
+github.com/osmai4603-collab/accounting_engine/pkg/sdk EventStatusQuery.LedgerID string
+github.com/osmai4603-collab/accounting_engine/pkg/sdk EventStatusQuery.SourceSystem string
 github.com/osmai4603-collab/accounting_engine/pkg/sdk GovernanceService type github.com/osmai4603-collab/accounting_engine/pkg/sdk.GovernanceService interface{GetApprovalFingerprint(ctx context.Context, entryID github.com/osmai4603-collab/accounting_engine/pkg/api/v1/types.JournalEntryID) (string, error); RecordAuditLog(ctx context.Context, eventID string, details map[string]any) error}
 github.com/osmai4603-collab/accounting_engine/pkg/sdk GovernanceService.GetApprovalFingerprint func(ctx context.Context, entryID github.com/osmai4603-collab/accounting_engine/pkg/api/v1/types.JournalEntryID) (string, error)
 github.com/osmai4603-collab/accounting_engine/pkg/sdk GovernanceService.RecordAuditLog func(ctx context.Context, eventID string, details map[string]any) error

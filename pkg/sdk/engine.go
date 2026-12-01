@@ -55,8 +55,35 @@ type GovernanceService interface {
 	GetApprovalFingerprint(ctx context.Context, entryID types.JournalEntryID) (string, error)
 }
 
+// EventStatusQuery identifies one durable event ingestion record. The tuple
+// (CompanyID, SourceSystem, IdempotencyKey) is the same identity ProcessEvent
+// uses, and LedgerID narrows the lookup to a ledger-scoped record when the
+// event was processed with an explicit ledger.
+type EventStatusQuery struct {
+	CompanyID      types.CompanyID
+	SourceSystem   string
+	IdempotencyKey string
+	LedgerID       string
+}
+
+// EventStatus is the read-only projection of a durable event ingestion record.
+// It lets hosts inspect replay state without reaching into the storage ports.
+type EventStatus struct {
+	CompanyID          types.CompanyID
+	SourceSystem       string
+	IdempotencyKey     string
+	EventType          string
+	Status             string
+	FailureClass       string
+	FailureReason      string
+	EntryID            types.JournalEntryID
+	PayloadHash        string
+	PayloadHashVersion string
+}
+
 type EventIngestionService interface {
 	ProcessEvent(ctx context.Context, event events.AccountingEvent) (journal.JournalEntry, error)
+	GetEventStatus(ctx context.Context, query EventStatusQuery) (EventStatus, error)
 }
 
 // YearEndClosing retrieves the optional atomic year-end closing capability.

@@ -244,7 +244,11 @@ func (s *defaultEventService) ProcessEvent(ctx context.Context, event events.Acc
 			}
 		}
 		if !hasRule {
-			return journal.JournalEntry{}, fmt.Errorf("no account mapping/rule registered for event type %q", event.EventType)
+			return journal.JournalEntry{}, wrapEventError(
+				publicapplication.ErrNotFound,
+				fmt.Sprintf("no account mapping/rule registered for event type %q", event.EventType),
+				ErrEventMappingNotFound,
+			)
 		}
 
 		entry, err = s.constructEventEntry(ctx, ruleUsed, event)
@@ -317,6 +321,62 @@ func (s *defaultEventService) ProcessEvent(ctx context.Context, event events.Acc
 		return s.handleExistingIngestion(ctx, idemStore, companyUUID, sourceSystem, key, fp, existing, entry, requestContext)
 	}
 	return s.executeClaimedIngestion(ctx, idemStore, companyUUID, sourceSystem, key, fp, existing, entry, requestContext)
+}
+
+// GetEventStatus returns the durable ingestion state for one idempotency key.
+// It is a read-only query: it never claims, completes, or mutates a record.
+func (s *defaultEventService) GetEventStatus(ctx context.Context, query EventStatusQuery) (EventStatus, error) {
+	if uuid.UUID(query.CompanyID) == uuid.Nil {
+		return EventStatus{}, publicapplication.NewError(publicapplication.ErrValidation, "event company id is required", nil)
+	}
+	key := strings.TrimSpace(query.IdempotencyKey)
+	if key == "" {
+		return EventStatus{}, publicapplication.NewError(publicapplication.ErrValidation, "idempotency key is required", nil)
+	}
+	if s.idempotencyStore == nil {
+		return EventStatus{}, wrapEventError(
+			publicapplication.ErrDependencyUnavailable,
+			"durable event idempotency store is not configured",
+			ErrIdempotencyStateUnavailable,
+		)
+	}
+	ledgerCtx, err := eventLedgerContext(ctx, events.AccountingEvent{LedgerID: query.LedgerID})
+	if err != nil {
+		return EventStatus{}, err
+	}
+	sourceSystem := publicevents.NormalizeSourceSystem(query.SourceSystem)
+	if sourceSystem != publicevents.DefaultSourceSystem {
+		if _, ok := s.idempotencyStore.(PublicEventScopedIdempotencyStore); !ok {
+			return EventStatus{}, wrapEventError(
+				publicapplication.ErrDependencyUnavailable,
+				"idempotency store does not support source-system scoping",
+				ErrIdempotencyStateUnavailable,
+			)
+		}
+	}
+	record, found, err := s.getIngestion(ledgerCtx, s.idempotencyStore, uuid.UUID(query.CompanyID), sourceSystem, key)
+	if err != nil {
+		return EventStatus{}, fmt.Errorf("get event ingestion status: %w", err)
+	}
+	if !found {
+		return EventStatus{}, wrapEventError(
+			publicapplication.ErrNotFound,
+			fmt.Sprintf("event ingestion record not found for idempotency key %q", key),
+			ErrIdempotencyRecordNotFound,
+		)
+	}
+	return EventStatus{
+		CompanyID:          types.CompanyID(record.CompanyID),
+		SourceSystem:       publicevents.NormalizeSourceSystem(record.SourceSystem),
+		IdempotencyKey:     record.IdempotencyKey,
+		EventType:          record.EventType,
+		Status:             publicevents.NormalizeStatus(record.Status),
+		FailureClass:       record.FailureClass,
+		FailureReason:      record.FailureReason,
+		EntryID:            types.JournalEntryID(record.EntryID),
+		PayloadHash:        record.PayloadHash,
+		PayloadHashVersion: record.PayloadHashVersion,
+	}, nil
 }
 
 func (s *defaultEventService) constructEventEntry(ctx context.Context, rule events.PostingRule, event events.AccountingEvent) (journal.JournalEntry, error) {

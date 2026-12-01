@@ -317,9 +317,9 @@ type EventInput struct {
 
 | # | الملاحظة | الأثر العملي |
 | --- | --- | --- |
-| 1 | `engineInstance` لا يُعرّف دالة `YearEndClosing()` ولا `SubledgerARAP()` رغم وجود الحقلين `yearEndClosing` و`arapService` | الدالتان `sdk.YearEndClosing(engine)` و`sdk.SubledgerARAP(engine)` تُعيدان `ErrCapabilityNotImplemented` دائماً مع المحرك الخرساني الحالي؛ `arapService` لا يُعيَّن في `Build`. |
-| 2 | `optionalYearEndClosingService(b.useCases)` يعتمد على type assertion، و`applicationService` لا تنفّذ `YearEndClosingService` | الحقل `yearEndClosing` يبقى `nil` حتى مع توفر `TxRunner`. |
-| 3 | `WithSubledgerARAP` يتحقق من المتاجر ويحفظها لكن لا يبني خدمة AR/AP | `BootstrapSubledgers` قد ينجح بينما لا توجد خدمة فعلية يمكن الوصول إليها عبر `Engine`. |
+| 1 | `YearEndClosing` موصولة فعلياً: `engineInstance.YearEndClosing()` معرّفة في `builder.go`، و`applicationService` ينفّذ `publicapplication.YearEndClosingService` (`var _` في `pkg/sdk/application.go`) | `sdk.YearEndClosing(engine)` يعيد الخدمة عند توفر `TxRunner` و`storage.YearEndClosingStore`؛ وإلا يفشل صراحةً بـ `ErrCapabilityNotImplemented`. |
+| 2 | `SubledgerARAP` موصولة فعلياً: `Build` يبني `subledgers.NewPublicARAPService` عند تفعيل `WithSubledgerARAP`، و`engineInstance.SubledgerARAP()` يعرض الخدمة | `sdk.SubledgerARAP(engine)` يعيد خدمة فعلية، و`BootstrapSubledgers` أصبح يعكس قدرة قابلة للاستدعاء لا مجرد إعداد محفوظ. |
+| 3 | أُضيفت `EventIngestionService.GetEventStatus(ctx, EventStatusQuery)` لقراءة حالة استيعاب دائمة عبر السطح العام | تستطيع طبقة التكامل استعلام `started`/`completed`/`retryable_failure`/`terminal_failure` دون الوصول المباشر إلى `ports.Events.Idempotency`، مع تصنيف `ErrIdempotencyRecordNotFound`. |
 | 4 | `preflight` يسجّل `CapReporting` عند توفر `Balance+MasterData+Entries`، لكن `Engine.Reporting()` يتحقق من `reportingStore` فقط | قد تُظهر `Diagnostics` قدرة reporting متاحة بينما `Reporting().GetTrialBalance` يُعيد `ErrCapabilityNotImplemented` ما لم يُستدعَ `WithReporting`. |
 | 5 | نفس النمط في الحوكمة: منفذ `Audit` يكفي لتسجيل القدرة، بينما `defaultGovernanceService` يُبنى بـ `store = nil` | `RecordAuditLog` قد يُعيد `ErrCapabilityNotImplemented` رغم ظهور القدرة في التشخيص. |
 | 6 | `GetDisclosures` في `defaultReportingService` و`disabledReportingService` يعيد دائماً `ErrCapabilityNotImplemented` | لا توجد إفصاحات عبر SDK حالياً رغم وجود أنواع `reporting.DisclosureQuery`. |

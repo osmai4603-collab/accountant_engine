@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/osmai4603-collab/accounting_engine/internal/orbitals/subledgers"
 	"github.com/osmai4603-collab/accounting_engine/pkg/api/v1/events"
 	"github.com/osmai4603-collab/accounting_engine/pkg/api/v1/journal"
 	"github.com/osmai4603-collab/accounting_engine/pkg/api/v1/reporting"
@@ -92,6 +93,15 @@ func (b *EngineBuilder) Build(ctx context.Context) (Engine, error) {
 		publicMasterData = store
 	}
 
+	var arapService publicsubledger.ARAPService
+	if b.arapStoresConfigured {
+		service, arapErr := subledgers.NewPublicARAPService(b.useCases, b.arapStores, b.authorizer != nil)
+		if arapErr != nil {
+			return nil, fmt.Errorf("AR/AP service initialization: %w", arapErr)
+		}
+		arapService = service
+	}
+
 	scheduler := standards.NewDefaultScheduler()
 	eventRouter := events.NewRouter()
 
@@ -142,6 +152,7 @@ func (b *EngineBuilder) Build(ctx context.Context) (Engine, error) {
 		publicMasterData:  publicMasterData,
 		useCases:          b.useCases,
 		yearEndClosing:    optionalYearEndClosingService(b.useCases),
+		arapService:       arapService,
 		requirePrincipal:  b.authorizer != nil,
 	}
 
@@ -311,6 +322,12 @@ func (e *engineInstance) Scheduler() standards.SchedulerPort {
 
 func (e *engineInstance) YearEndClosing() publicapplication.YearEndClosingService {
 	return e.yearEndClosing
+}
+
+// SubledgerARAP exposes the optional AR/AP service when WithSubledgerARAP was
+// configured. It returns nil when the capability is not enabled.
+func (e *engineInstance) SubledgerARAP() publicsubledger.ARAPService {
+	return e.arapService
 }
 
 func (e *engineInstance) DraftCancellation() publicapplication.DraftCancellationService {
