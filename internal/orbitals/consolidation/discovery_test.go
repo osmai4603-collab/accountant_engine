@@ -3,7 +3,7 @@ package consolidation_test
 import (
 	"testing"
 
-	"github.com/osmai4603-collab/accounting_engine/internal/orbitals/consolidation"
+	"github.com/osmai4603-collab/accountant_engine/internal/orbitals/consolidation"
 )
 
 func TestDiscoverEliminationRules(t *testing.T) {

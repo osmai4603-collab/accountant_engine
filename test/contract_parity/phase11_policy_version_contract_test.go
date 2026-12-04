@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/osmai4603-collab/accounting_engine/pkg/spi/storage"
+	"github.com/osmai4603-collab/accountant_engine/pkg/spi/storage"
 )
 
 func phase11PolicyStore(t *testing.T, h *StorageAdapterHarness) storage.PolicyStore {

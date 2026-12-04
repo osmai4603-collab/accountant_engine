@@ -12,7 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/osmai4603-collab/accounting_engine/modules/ifrs16"
+	"github.com/osmai4603-collab/accountant_engine/modules/ifrs16"
 )
 
 var ErrDatabaseRequired = errors.New("PostgreSQL pool is required")

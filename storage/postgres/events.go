@@ -10,10 +10,10 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/osmai4603-collab/accounting_engine/pkg/api/v1/journal"
-	"github.com/osmai4603-collab/accounting_engine/pkg/api/v1/types"
-	publicevents "github.com/osmai4603-collab/accounting_engine/pkg/spi/events"
-	"github.com/osmai4603-collab/accounting_engine/pkg/spi/storage"
+	"github.com/osmai4603-collab/accountant_engine/pkg/api/v1/journal"
+	"github.com/osmai4603-collab/accountant_engine/pkg/api/v1/types"
+	publicevents "github.com/osmai4603-collab/accountant_engine/pkg/spi/events"
+	"github.com/osmai4603-collab/accountant_engine/pkg/spi/storage"
 )
 
 var (

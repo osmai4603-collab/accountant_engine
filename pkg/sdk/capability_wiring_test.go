@@ -5,11 +5,11 @@ import (
 	"testing"
 	"time"
 
-	apisubledger "github.com/osmai4603-collab/accounting_engine/pkg/api/v1/subledger"
-	"github.com/osmai4603-collab/accounting_engine/pkg/api/v1/types"
-	"github.com/osmai4603-collab/accounting_engine/pkg/sdk"
-	publicsubledger "github.com/osmai4603-collab/accounting_engine/pkg/spi/subledger"
-	"github.com/osmai4603-collab/accounting_engine/storage/memory"
+	apisubledger "github.com/osmai4603-collab/accountant_engine/pkg/api/v1/subledger"
+	"github.com/osmai4603-collab/accountant_engine/pkg/api/v1/types"
+	"github.com/osmai4603-collab/accountant_engine/pkg/sdk"
+	publicsubledger "github.com/osmai4603-collab/accountant_engine/pkg/spi/subledger"
+	"github.com/osmai4603-collab/accountant_engine/storage/memory"
 	"github.com/shopspring/decimal"
 )
 

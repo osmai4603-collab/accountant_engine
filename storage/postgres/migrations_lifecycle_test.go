@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/osmai4603-collab/accounting_engine/storage/postgres"
+	"github.com/osmai4603-collab/accountant_engine/storage/postgres"
 )
 
 func TestMigrateUpAndMigrateDownCycle(t *testing.T) {

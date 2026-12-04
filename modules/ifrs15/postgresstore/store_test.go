@@ -12,11 +12,11 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/osmai4603-collab/accounting_engine/modules/ifrs15"
-	"github.com/osmai4603-collab/accounting_engine/pkg/api/v1/journal"
-	"github.com/osmai4603-collab/accounting_engine/pkg/api/v1/types"
-	"github.com/osmai4603-collab/accounting_engine/pkg/spi/masterdata"
-	"github.com/osmai4603-collab/accounting_engine/storage/postgres"
+	"github.com/osmai4603-collab/accountant_engine/modules/ifrs15"
+	"github.com/osmai4603-collab/accountant_engine/pkg/api/v1/journal"
+	"github.com/osmai4603-collab/accountant_engine/pkg/api/v1/types"
+	"github.com/osmai4603-collab/accountant_engine/pkg/spi/masterdata"
+	"github.com/osmai4603-collab/accountant_engine/storage/postgres"
 )
 
 func TestContractStoreRequiresPool(t *testing.T) {

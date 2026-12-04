@@ -6,9 +6,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/osmai4603-collab/accounting_engine/pkg/api/v1/reporting"
-	"github.com/osmai4603-collab/accounting_engine/pkg/api/v1/types"
-	"github.com/osmai4603-collab/accounting_engine/pkg/spi/standards"
+	"github.com/osmai4603-collab/accountant_engine/pkg/api/v1/reporting"
+	"github.com/osmai4603-collab/accountant_engine/pkg/api/v1/types"
+	"github.com/osmai4603-collab/accountant_engine/pkg/spi/standards"
 	"github.com/shopspring/decimal"
 )
 

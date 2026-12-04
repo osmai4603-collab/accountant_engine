@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/osmai4603-collab/accounting_engine/internal/orbitals/reconciliation"
+	"github.com/osmai4603-collab/accountant_engine/internal/orbitals/reconciliation"
 	"github.com/shopspring/decimal"
 )
 

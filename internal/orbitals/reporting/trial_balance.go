@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/osmai4603-collab/accounting_engine/internal/kernel/masterdata"
-	"github.com/osmai4603-collab/accounting_engine/internal/kernel/valuation"
-	"github.com/osmai4603-collab/accounting_engine/internal/orbitals/postingcompat"
+	"github.com/osmai4603-collab/accountant_engine/internal/kernel/masterdata"
+	"github.com/osmai4603-collab/accountant_engine/internal/kernel/valuation"
+	"github.com/osmai4603-collab/accountant_engine/internal/orbitals/postingcompat"
 
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"

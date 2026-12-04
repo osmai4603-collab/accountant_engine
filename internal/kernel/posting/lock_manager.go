@@ -3,8 +3,8 @@ package posting
 import (
 	"sort"
 
-	"github.com/osmai4603-collab/accounting_engine/internal/kernel/journal"
-	"github.com/osmai4603-collab/accounting_engine/internal/kernel/types"
+	"github.com/osmai4603-collab/accountant_engine/internal/kernel/journal"
+	"github.com/osmai4603-collab/accountant_engine/internal/kernel/types"
 )
 
 // Lock key ordering is a domain decision, not lock acquisition. The kernel

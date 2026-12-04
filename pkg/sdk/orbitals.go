@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/osmai4603-collab/accounting_engine/internal/orbitals/consolidation"
-	publicconsolidation "github.com/osmai4603-collab/accounting_engine/pkg/spi/consolidation"
-	publicreconciliation "github.com/osmai4603-collab/accounting_engine/pkg/spi/reconciliation"
+	"github.com/osmai4603-collab/accountant_engine/internal/orbitals/consolidation"
+	publicconsolidation "github.com/osmai4603-collab/accountant_engine/pkg/spi/consolidation"
+	publicreconciliation "github.com/osmai4603-collab/accountant_engine/pkg/spi/reconciliation"
 	"github.com/shopspring/decimal"
 )
 

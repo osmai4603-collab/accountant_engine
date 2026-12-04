@@ -1,6 +1,6 @@
 package ledger
 
-import kernelLedger "github.com/osmai4603-collab/accounting_engine/internal/kernel/ledger"
+import kernelLedger "github.com/osmai4603-collab/accountant_engine/internal/kernel/ledger"
 
 type PostedMovement = kernelLedger.PostedMovement
 type AccountBalanceKey = kernelLedger.AccountBalanceKey

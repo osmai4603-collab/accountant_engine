@@ -9,10 +9,10 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	publicgovernance "github.com/osmai4603-collab/accounting_engine/pkg/api/v1/governance"
-	"github.com/osmai4603-collab/accounting_engine/pkg/api/v1/journal"
-	"github.com/osmai4603-collab/accounting_engine/pkg/api/v1/types"
-	"github.com/osmai4603-collab/accounting_engine/pkg/spi/storage"
+	publicgovernance "github.com/osmai4603-collab/accountant_engine/pkg/api/v1/governance"
+	"github.com/osmai4603-collab/accountant_engine/pkg/api/v1/journal"
+	"github.com/osmai4603-collab/accountant_engine/pkg/api/v1/types"
+	"github.com/osmai4603-collab/accountant_engine/pkg/spi/storage"
 )
 
 // Exercise unexported helpers whose error branches are otherwise only reached

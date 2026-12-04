@@ -1,4 +1,4 @@
-module github.com/osmai4603-collab/accounting_engine
+module github.com/osmai4603-collab/accountant_engine
 
 go 1.26.0
 

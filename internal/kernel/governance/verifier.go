@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	apiTypes "github.com/osmai4603-collab/accounting_engine/internal/kernel/types"
+	apiTypes "github.com/osmai4603-collab/accountant_engine/internal/kernel/types"
 )
 
 func VerifyAuditIntegrity(ctx context.Context, repo AuditLogRepository, companyID apiTypes.CompanyID) (bool, error) {

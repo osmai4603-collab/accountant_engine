@@ -9,11 +9,11 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	financialtypes "github.com/osmai4603-collab/accounting_engine/internal/kernel/types"
-	"github.com/osmai4603-collab/accounting_engine/internal/orbitals/postingcompat"
-	apisubledger "github.com/osmai4603-collab/accounting_engine/pkg/api/v1/subledger"
-	publictypes "github.com/osmai4603-collab/accounting_engine/pkg/api/v1/types"
-	spisubledger "github.com/osmai4603-collab/accounting_engine/pkg/spi/subledger"
+	financialtypes "github.com/osmai4603-collab/accountant_engine/internal/kernel/types"
+	"github.com/osmai4603-collab/accountant_engine/internal/orbitals/postingcompat"
+	apisubledger "github.com/osmai4603-collab/accountant_engine/pkg/api/v1/subledger"
+	publictypes "github.com/osmai4603-collab/accountant_engine/pkg/api/v1/types"
+	spisubledger "github.com/osmai4603-collab/accountant_engine/pkg/spi/subledger"
 	"github.com/shopspring/decimal"
 )
 

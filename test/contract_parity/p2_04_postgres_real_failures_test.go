@@ -9,7 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/osmai4603-collab/accounting_engine/pkg/spi/storage"
+	"github.com/osmai4603-collab/accountant_engine/pkg/spi/storage"
 )
 
 const p204OrderedLockSalt int64 = 0x5048415345

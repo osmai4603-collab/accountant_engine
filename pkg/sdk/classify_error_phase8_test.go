@@ -6,14 +6,14 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/osmai4603-collab/accounting_engine/internal/kernel/apperrors"
-	"github.com/osmai4603-collab/accounting_engine/internal/kernel/journal"
-	kernelmasterdata "github.com/osmai4603-collab/accounting_engine/internal/kernel/masterdata"
-	"github.com/osmai4603-collab/accounting_engine/internal/kernel/posting"
-	"github.com/osmai4603-collab/accounting_engine/internal/kernel/types"
-	"github.com/osmai4603-collab/accounting_engine/internal/kernel/valuation"
-	publicapplication "github.com/osmai4603-collab/accounting_engine/pkg/spi/application"
-	"github.com/osmai4603-collab/accounting_engine/pkg/spi/storage"
+	"github.com/osmai4603-collab/accountant_engine/internal/kernel/apperrors"
+	"github.com/osmai4603-collab/accountant_engine/internal/kernel/journal"
+	kernelmasterdata "github.com/osmai4603-collab/accountant_engine/internal/kernel/masterdata"
+	"github.com/osmai4603-collab/accountant_engine/internal/kernel/posting"
+	"github.com/osmai4603-collab/accountant_engine/internal/kernel/types"
+	"github.com/osmai4603-collab/accountant_engine/internal/kernel/valuation"
+	publicapplication "github.com/osmai4603-collab/accountant_engine/pkg/spi/application"
+	"github.com/osmai4603-collab/accountant_engine/pkg/spi/storage"
 )
 
 func TestPhase8ScopeViolationMapsToForbidden(t *testing.T) {

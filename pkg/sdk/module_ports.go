@@ -1,8 +1,8 @@
 package sdk
 
 import (
-	publicmasterdata "github.com/osmai4603-collab/accounting_engine/pkg/spi/masterdata"
-	"github.com/osmai4603-collab/accounting_engine/pkg/spi/standards"
+	publicmasterdata "github.com/osmai4603-collab/accountant_engine/pkg/spi/masterdata"
+	"github.com/osmai4603-collab/accountant_engine/pkg/spi/standards"
 )
 
 // buildModulePorts resolves the public dependency surface handed to standard

@@ -1,6 +1,6 @@
 package ledger
 
-import "github.com/osmai4603-collab/accounting_engine/internal/kernel/types"
+import "github.com/osmai4603-collab/accountant_engine/internal/kernel/types"
 
 type AccountType string
 

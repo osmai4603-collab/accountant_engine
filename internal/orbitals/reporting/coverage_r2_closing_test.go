@@ -8,9 +8,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/osmai4603-collab/accounting_engine/internal/kernel/masterdata"
-	financialtypes "github.com/osmai4603-collab/accounting_engine/internal/kernel/types"
-	posting "github.com/osmai4603-collab/accounting_engine/internal/orbitals/postingcompat"
+	"github.com/osmai4603-collab/accountant_engine/internal/kernel/masterdata"
+	financialtypes "github.com/osmai4603-collab/accountant_engine/internal/kernel/types"
+	posting "github.com/osmai4603-collab/accountant_engine/internal/orbitals/postingcompat"
 )
 
 var errR2Update = errors.New("r2 state update failed")

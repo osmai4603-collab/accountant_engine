@@ -11,9 +11,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	financialtypes "github.com/osmai4603-collab/accounting_engine/internal/kernel/types"
-	"github.com/osmai4603-collab/accounting_engine/internal/orbitals/postingcompat"
-	"github.com/osmai4603-collab/accounting_engine/internal/orbitals/subledgers"
+	financialtypes "github.com/osmai4603-collab/accountant_engine/internal/kernel/types"
+	"github.com/osmai4603-collab/accountant_engine/internal/orbitals/postingcompat"
+	"github.com/osmai4603-collab/accountant_engine/internal/orbitals/subledgers"
 )
 
 func gapAssetMoney(t *testing.T, amount string) financialtypes.Money {

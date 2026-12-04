@@ -1,6 +1,6 @@
 package types
 
-import kernelTypes "github.com/osmai4603-collab/accounting_engine/internal/kernel/types"
+import kernelTypes "github.com/osmai4603-collab/accountant_engine/internal/kernel/types"
 
 type CompanyID = kernelTypes.CompanyID
 type AccountID = kernelTypes.AccountID

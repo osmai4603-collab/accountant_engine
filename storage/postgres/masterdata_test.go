@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/osmai4603-collab/accounting_engine/storage/masterdatacontract"
+	"github.com/osmai4603-collab/accountant_engine/storage/masterdatacontract"
 )
 
 func TestPostgresMasterDataContract(t *testing.T) {

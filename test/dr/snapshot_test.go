@@ -11,8 +11,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	kernelgovernance "github.com/osmai4603-collab/accounting_engine/internal/kernel/governance"
-	"github.com/osmai4603-collab/accounting_engine/pkg/api/v1/types"
+	kernelgovernance "github.com/osmai4603-collab/accountant_engine/internal/kernel/governance"
+	"github.com/osmai4603-collab/accountant_engine/pkg/api/v1/types"
 )
 
 const auditGenesisHash = "0000000000000000000000000000000000000000000000000000000000000000"

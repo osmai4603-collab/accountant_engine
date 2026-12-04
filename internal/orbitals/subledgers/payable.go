@@ -5,8 +5,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	financialtypes "github.com/osmai4603-collab/accounting_engine/internal/kernel/types"
-	"github.com/osmai4603-collab/accounting_engine/internal/orbitals/postingcompat"
+	financialtypes "github.com/osmai4603-collab/accountant_engine/internal/kernel/types"
+	"github.com/osmai4603-collab/accountant_engine/internal/orbitals/postingcompat"
 )
 
 type PayableLedger struct {

@@ -2,7 +2,7 @@
 // public API boundary.
 package governance
 
-import kernelgovernance "github.com/osmai4603-collab/accounting_engine/internal/kernel/governance"
+import kernelgovernance "github.com/osmai4603-collab/accountant_engine/internal/kernel/governance"
 
 type AuditLog = kernelgovernance.AuditLog
 type AuditCheckpoint = kernelgovernance.AuditCheckpoint

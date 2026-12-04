@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	apisubledger "github.com/osmai4603-collab/accounting_engine/pkg/api/v1/subledger"
-	apitypes "github.com/osmai4603-collab/accounting_engine/pkg/api/v1/types"
+	apisubledger "github.com/osmai4603-collab/accountant_engine/pkg/api/v1/subledger"
+	apitypes "github.com/osmai4603-collab/accountant_engine/pkg/api/v1/types"
 	"github.com/shopspring/decimal"
 )
 

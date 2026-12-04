@@ -3,10 +3,10 @@ package types
 import (
 	"errors"
 
-	kernelJournal "github.com/osmai4603-collab/accounting_engine/internal/kernel/journal"
-	kernelMasterdata "github.com/osmai4603-collab/accounting_engine/internal/kernel/masterdata"
-	kernelPosting "github.com/osmai4603-collab/accounting_engine/internal/kernel/posting"
-	kernelTypes "github.com/osmai4603-collab/accounting_engine/internal/kernel/types"
+	kernelJournal "github.com/osmai4603-collab/accountant_engine/internal/kernel/journal"
+	kernelMasterdata "github.com/osmai4603-collab/accountant_engine/internal/kernel/masterdata"
+	kernelPosting "github.com/osmai4603-collab/accountant_engine/internal/kernel/posting"
+	kernelTypes "github.com/osmai4603-collab/accountant_engine/internal/kernel/types"
 )
 
 var (

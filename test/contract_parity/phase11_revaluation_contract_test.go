@@ -6,10 +6,10 @@ import (
 	"sync"
 	"testing"
 
-	publicgovernance "github.com/osmai4603-collab/accounting_engine/pkg/api/v1/governance"
-	"github.com/osmai4603-collab/accounting_engine/pkg/api/v1/journal"
-	"github.com/osmai4603-collab/accounting_engine/pkg/api/v1/types"
-	"github.com/osmai4603-collab/accounting_engine/pkg/spi/storage"
+	publicgovernance "github.com/osmai4603-collab/accountant_engine/pkg/api/v1/governance"
+	"github.com/osmai4603-collab/accountant_engine/pkg/api/v1/journal"
+	"github.com/osmai4603-collab/accountant_engine/pkg/api/v1/types"
+	"github.com/osmai4603-collab/accountant_engine/pkg/spi/storage"
 )
 
 // phase11RevaluationCommit models the host stamping a kernel-generated

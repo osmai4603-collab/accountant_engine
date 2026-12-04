@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/osmai4603-collab/accounting_engine/pkg/api/v1/types"
+	"github.com/osmai4603-collab/accountant_engine/pkg/api/v1/types"
 )
 
 // ErrInvalidEffectiveRange rejects an inverted or unbounded account-version

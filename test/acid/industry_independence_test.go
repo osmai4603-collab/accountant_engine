@@ -7,13 +7,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/osmai4603-collab/accounting_engine/modules/ifrs15"
-	"github.com/osmai4603-collab/accounting_engine/modules/ifrs16"
-	"github.com/osmai4603-collab/accounting_engine/modules/ifrs9"
-	"github.com/osmai4603-collab/accounting_engine/pkg/api/v1/events"
-	"github.com/osmai4603-collab/accounting_engine/pkg/api/v1/types"
-	"github.com/osmai4603-collab/accounting_engine/pkg/sdk"
-	"github.com/osmai4603-collab/accounting_engine/pkg/spi/standards"
+	"github.com/osmai4603-collab/accountant_engine/modules/ifrs15"
+	"github.com/osmai4603-collab/accountant_engine/modules/ifrs16"
+	"github.com/osmai4603-collab/accountant_engine/modules/ifrs9"
+	"github.com/osmai4603-collab/accountant_engine/pkg/api/v1/events"
+	"github.com/osmai4603-collab/accountant_engine/pkg/api/v1/types"
+	"github.com/osmai4603-collab/accountant_engine/pkg/sdk"
+	"github.com/osmai4603-collab/accountant_engine/pkg/spi/standards"
 )
 
 func TestIndustryIndependence(t *testing.T) {

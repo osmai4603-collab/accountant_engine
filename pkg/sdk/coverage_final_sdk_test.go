@@ -9,12 +9,12 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/osmai4603-collab/accounting_engine/internal/kernel/journal"
-	kernelmasterdata "github.com/osmai4603-collab/accounting_engine/internal/kernel/masterdata"
-	kernelpolicy "github.com/osmai4603-collab/accounting_engine/internal/kernel/policy"
-	"github.com/osmai4603-collab/accounting_engine/internal/kernel/types"
-	publicmasterdata "github.com/osmai4603-collab/accounting_engine/pkg/spi/masterdata"
-	"github.com/osmai4603-collab/accounting_engine/pkg/spi/storage"
+	"github.com/osmai4603-collab/accountant_engine/internal/kernel/journal"
+	kernelmasterdata "github.com/osmai4603-collab/accountant_engine/internal/kernel/masterdata"
+	kernelpolicy "github.com/osmai4603-collab/accountant_engine/internal/kernel/policy"
+	"github.com/osmai4603-collab/accountant_engine/internal/kernel/types"
+	publicmasterdata "github.com/osmai4603-collab/accountant_engine/pkg/spi/masterdata"
+	"github.com/osmai4603-collab/accountant_engine/pkg/spi/storage"
 )
 
 type cfPolicyStore struct {

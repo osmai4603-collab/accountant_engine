@@ -7,11 +7,11 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	posting "github.com/osmai4603-collab/accounting_engine/internal/orbitals/postingcompat"
-	ledger "github.com/osmai4603-collab/accounting_engine/pkg/api/v1/journal"
-	apisubledger "github.com/osmai4603-collab/accounting_engine/pkg/api/v1/subledger"
-	apitypes "github.com/osmai4603-collab/accounting_engine/pkg/api/v1/types"
-	publicapplication "github.com/osmai4603-collab/accounting_engine/pkg/spi/application"
+	posting "github.com/osmai4603-collab/accountant_engine/internal/orbitals/postingcompat"
+	ledger "github.com/osmai4603-collab/accountant_engine/pkg/api/v1/journal"
+	apisubledger "github.com/osmai4603-collab/accountant_engine/pkg/api/v1/subledger"
+	apitypes "github.com/osmai4603-collab/accountant_engine/pkg/api/v1/types"
+	publicapplication "github.com/osmai4603-collab/accountant_engine/pkg/spi/application"
 	"github.com/shopspring/decimal"
 )
 

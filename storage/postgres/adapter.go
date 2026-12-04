@@ -4,10 +4,10 @@ import (
 	"context"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	publicapplication "github.com/osmai4603-collab/accounting_engine/pkg/spi/application"
-	publicevents "github.com/osmai4603-collab/accounting_engine/pkg/spi/events"
-	publicmasterdata "github.com/osmai4603-collab/accounting_engine/pkg/spi/masterdata"
-	"github.com/osmai4603-collab/accounting_engine/pkg/spi/storage"
+	publicapplication "github.com/osmai4603-collab/accountant_engine/pkg/spi/application"
+	publicevents "github.com/osmai4603-collab/accountant_engine/pkg/spi/events"
+	publicmasterdata "github.com/osmai4603-collab/accountant_engine/pkg/spi/masterdata"
+	"github.com/osmai4603-collab/accountant_engine/pkg/spi/storage"
 )
 
 // Adapter is the PostgreSQL production storage adapter.

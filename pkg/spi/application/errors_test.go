@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/osmai4603-collab/accounting_engine/pkg/spi/application"
+	"github.com/osmai4603-collab/accountant_engine/pkg/spi/application"
 )
 
 func TestApplicationErrorAndRequestMetadata(t *testing.T) {

@@ -11,12 +11,12 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	publicgovernance "github.com/osmai4603-collab/accounting_engine/pkg/api/v1/governance"
-	"github.com/osmai4603-collab/accounting_engine/pkg/api/v1/journal"
-	"github.com/osmai4603-collab/accounting_engine/pkg/api/v1/types"
-	"github.com/osmai4603-collab/accounting_engine/pkg/spi/masterdata"
-	"github.com/osmai4603-collab/accounting_engine/pkg/spi/storage"
-	"github.com/osmai4603-collab/accounting_engine/storage/postgres"
+	publicgovernance "github.com/osmai4603-collab/accountant_engine/pkg/api/v1/governance"
+	"github.com/osmai4603-collab/accountant_engine/pkg/api/v1/journal"
+	"github.com/osmai4603-collab/accountant_engine/pkg/api/v1/types"
+	"github.com/osmai4603-collab/accountant_engine/pkg/spi/masterdata"
+	"github.com/osmai4603-collab/accountant_engine/pkg/spi/storage"
+	"github.com/osmai4603-collab/accountant_engine/storage/postgres"
 	"github.com/shopspring/decimal"
 )
 

@@ -5,8 +5,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/osmai4603-collab/accounting_engine/pkg/api/v1/types"
-	"github.com/osmai4603-collab/accounting_engine/pkg/spi/storage"
+	"github.com/osmai4603-collab/accountant_engine/pkg/api/v1/types"
+	"github.com/osmai4603-collab/accountant_engine/pkg/spi/storage"
 )
 
 // multiLedgerEntryOwners tracks entry-to-ledger ownership per Driver without

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/osmai4603-collab/accounting_engine/pkg/spi/storage"
+	"github.com/osmai4603-collab/accountant_engine/pkg/spi/storage"
 )
 
 var ErrReadOnlyTransaction = errors.New("memory: write attempted in read-only transaction")

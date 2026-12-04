@@ -1,6 +1,6 @@
 package journal
 
-import kernelJournal "github.com/osmai4603-collab/accounting_engine/internal/kernel/journal"
+import kernelJournal "github.com/osmai4603-collab/accountant_engine/internal/kernel/journal"
 
 type EntryStatus = kernelJournal.EntryStatus
 type EntryClassification = kernelJournal.EntryClassification

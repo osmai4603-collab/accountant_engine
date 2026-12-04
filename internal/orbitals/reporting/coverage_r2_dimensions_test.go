@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	posting "github.com/osmai4603-collab/accounting_engine/internal/orbitals/postingcompat"
+	posting "github.com/osmai4603-collab/accountant_engine/internal/orbitals/postingcompat"
 )
 
 func covR2DimensionEntry(t *testing.T, fixture covFixture, index int) posting.JournalEntry {

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/osmai4603-collab/accounting_engine/internal/orbitals/subledgers"
+	"github.com/osmai4603-collab/accountant_engine/internal/orbitals/subledgers"
 )
 
 type covR2AssetsErrRepo struct {

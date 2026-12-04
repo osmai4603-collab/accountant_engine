@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	apiTypes "github.com/osmai4603-collab/accounting_engine/internal/kernel/types"
+	apiTypes "github.com/osmai4603-collab/accountant_engine/internal/kernel/types"
 )
 
 func TestFingerprintCheckedRejectsInvalidPostingPolicy(t *testing.T) {

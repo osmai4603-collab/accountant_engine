@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/osmai4603-collab/accounting_engine/pkg/api/v1/types"
+	"github.com/osmai4603-collab/accountant_engine/pkg/api/v1/types"
 )
 
 var ErrCapabilityNotImplemented = types.ErrCapabilityNotImplemented

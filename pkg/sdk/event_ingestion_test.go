@@ -6,13 +6,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/osmai4603-collab/accounting_engine/pkg/api/v1/events"
-	"github.com/osmai4603-collab/accounting_engine/pkg/api/v1/journal"
-	"github.com/osmai4603-collab/accounting_engine/pkg/api/v1/types"
-	publicapplication "github.com/osmai4603-collab/accounting_engine/pkg/spi/application"
-	publicmasterdata "github.com/osmai4603-collab/accounting_engine/pkg/spi/masterdata"
-	"github.com/osmai4603-collab/accounting_engine/pkg/spi/storage"
-	"github.com/osmai4603-collab/accounting_engine/storage/memory"
+	"github.com/osmai4603-collab/accountant_engine/pkg/api/v1/events"
+	"github.com/osmai4603-collab/accountant_engine/pkg/api/v1/journal"
+	"github.com/osmai4603-collab/accountant_engine/pkg/api/v1/types"
+	publicapplication "github.com/osmai4603-collab/accountant_engine/pkg/spi/application"
+	publicmasterdata "github.com/osmai4603-collab/accountant_engine/pkg/spi/masterdata"
+	"github.com/osmai4603-collab/accountant_engine/pkg/spi/storage"
+	"github.com/osmai4603-collab/accountant_engine/storage/memory"
 )
 
 func TestEventLedgerContextIsDerivedAndConflictRejected(t *testing.T) {

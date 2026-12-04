@@ -7,12 +7,12 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/osmai4603-collab/accounting_engine/internal/kernel/masterdata"
-	"github.com/osmai4603-collab/accounting_engine/internal/kernel/policy"
-	financialtypes "github.com/osmai4603-collab/accounting_engine/internal/kernel/types"
-	"github.com/osmai4603-collab/accounting_engine/internal/kernel/valuation"
-	"github.com/osmai4603-collab/accounting_engine/internal/orbitals/postingcompat"
-	"github.com/osmai4603-collab/accounting_engine/internal/orbitals/reporting"
+	"github.com/osmai4603-collab/accountant_engine/internal/kernel/masterdata"
+	"github.com/osmai4603-collab/accountant_engine/internal/kernel/policy"
+	financialtypes "github.com/osmai4603-collab/accountant_engine/internal/kernel/types"
+	"github.com/osmai4603-collab/accountant_engine/internal/kernel/valuation"
+	"github.com/osmai4603-collab/accountant_engine/internal/orbitals/postingcompat"
+	"github.com/osmai4603-collab/accountant_engine/internal/orbitals/reporting"
 	"github.com/shopspring/decimal"
 )
 

@@ -7,9 +7,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/osmai4603-collab/accounting_engine/internal/orbitals/postingcompat"
-	apisubledger "github.com/osmai4603-collab/accounting_engine/pkg/api/v1/subledger"
-	publictypes "github.com/osmai4603-collab/accounting_engine/pkg/api/v1/types"
+	"github.com/osmai4603-collab/accountant_engine/internal/orbitals/postingcompat"
+	apisubledger "github.com/osmai4603-collab/accountant_engine/pkg/api/v1/subledger"
+	publictypes "github.com/osmai4603-collab/accountant_engine/pkg/api/v1/types"
 )
 
 type treasuryP1003DraftRecorder struct {

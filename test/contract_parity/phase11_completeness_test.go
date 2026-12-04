@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/osmai4603-collab/accounting_engine/pkg/spi/storage"
-	"github.com/osmai4603-collab/accounting_engine/storage/memory"
+	"github.com/osmai4603-collab/accountant_engine/pkg/spi/storage"
+	"github.com/osmai4603-collab/accountant_engine/storage/memory"
 	"github.com/shopspring/decimal"
 )
 

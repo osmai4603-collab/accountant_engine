@@ -3,7 +3,7 @@ package standards
 import (
 	"context"
 
-	"github.com/osmai4603-collab/accounting_engine/pkg/api/v1/reporting"
+	"github.com/osmai4603-collab/accountant_engine/pkg/api/v1/reporting"
 )
 
 // DisclosureProvider may be implemented by a StandardModule to generate

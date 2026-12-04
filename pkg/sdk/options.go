@@ -5,10 +5,10 @@ import (
 	"reflect"
 	"time"
 
-	publicapplication "github.com/osmai4603-collab/accounting_engine/pkg/spi/application"
-	"github.com/osmai4603-collab/accounting_engine/pkg/spi/standards"
-	"github.com/osmai4603-collab/accounting_engine/pkg/spi/storage"
-	publicsubledger "github.com/osmai4603-collab/accounting_engine/pkg/spi/subledger"
+	publicapplication "github.com/osmai4603-collab/accountant_engine/pkg/spi/application"
+	"github.com/osmai4603-collab/accountant_engine/pkg/spi/standards"
+	"github.com/osmai4603-collab/accountant_engine/pkg/spi/storage"
+	publicsubledger "github.com/osmai4603-collab/accountant_engine/pkg/spi/subledger"
 )
 
 type Option func(*EngineBuilder) error

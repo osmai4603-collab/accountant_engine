@@ -7,13 +7,13 @@ import (
 	"testing"
 	"time"
 
-	kernelposting "github.com/osmai4603-collab/accounting_engine/internal/kernel/posting"
-	"github.com/osmai4603-collab/accounting_engine/pkg/api/v1/journal"
-	"github.com/osmai4603-collab/accounting_engine/pkg/api/v1/types"
-	"github.com/osmai4603-collab/accounting_engine/pkg/sdk"
-	publicapplication "github.com/osmai4603-collab/accounting_engine/pkg/spi/application"
-	publicmasterdata "github.com/osmai4603-collab/accounting_engine/pkg/spi/masterdata"
-	"github.com/osmai4603-collab/accounting_engine/pkg/spi/storage"
+	kernelposting "github.com/osmai4603-collab/accountant_engine/internal/kernel/posting"
+	"github.com/osmai4603-collab/accountant_engine/pkg/api/v1/journal"
+	"github.com/osmai4603-collab/accountant_engine/pkg/api/v1/types"
+	"github.com/osmai4603-collab/accountant_engine/pkg/sdk"
+	publicapplication "github.com/osmai4603-collab/accountant_engine/pkg/spi/application"
+	publicmasterdata "github.com/osmai4603-collab/accountant_engine/pkg/spi/masterdata"
+	"github.com/osmai4603-collab/accountant_engine/pkg/spi/storage"
 	"github.com/shopspring/decimal"
 )
 

@@ -13,11 +13,11 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	ledger "github.com/osmai4603-collab/accounting_engine/pkg/api/v1/journal"
-	apisubledger "github.com/osmai4603-collab/accounting_engine/pkg/api/v1/subledger"
-	"github.com/osmai4603-collab/accounting_engine/pkg/api/v1/types"
-	publicapplication "github.com/osmai4603-collab/accounting_engine/pkg/spi/application"
-	publicsubledger "github.com/osmai4603-collab/accounting_engine/pkg/spi/subledger"
+	ledger "github.com/osmai4603-collab/accountant_engine/pkg/api/v1/journal"
+	apisubledger "github.com/osmai4603-collab/accountant_engine/pkg/api/v1/subledger"
+	"github.com/osmai4603-collab/accountant_engine/pkg/api/v1/types"
+	publicapplication "github.com/osmai4603-collab/accountant_engine/pkg/spi/application"
+	publicsubledger "github.com/osmai4603-collab/accountant_engine/pkg/spi/subledger"
 	"github.com/shopspring/decimal"
 )
 

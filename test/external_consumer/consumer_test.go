@@ -13,12 +13,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/osmai4603-collab/accounting_engine/pkg/api/v1/journal"
-	"github.com/osmai4603-collab/accounting_engine/pkg/api/v1/types"
-	"github.com/osmai4603-collab/accounting_engine/pkg/sdk"
-	"github.com/osmai4603-collab/accounting_engine/pkg/spi/application"
-	"github.com/osmai4603-collab/accounting_engine/pkg/spi/masterdata"
-	"github.com/osmai4603-collab/accounting_engine/storage/memory"
+	"github.com/osmai4603-collab/accountant_engine/pkg/api/v1/journal"
+	"github.com/osmai4603-collab/accountant_engine/pkg/api/v1/types"
+	"github.com/osmai4603-collab/accountant_engine/pkg/sdk"
+	"github.com/osmai4603-collab/accountant_engine/pkg/spi/application"
+	"github.com/osmai4603-collab/accountant_engine/pkg/spi/masterdata"
+	"github.com/osmai4603-collab/accountant_engine/storage/memory"
 	"github.com/shopspring/decimal"
 )
 
@@ -209,7 +209,7 @@ func TestNoInternalImports(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			if strings.HasPrefix(importPath, "github.com/osmai4603-collab/accounting_engine/internal/") {
+			if strings.HasPrefix(importPath, "github.com/osmai4603-collab/accountant_engine/internal/") {
 				return fmt.Errorf("%s imports forbidden internal package %q", path, importPath)
 			}
 		}

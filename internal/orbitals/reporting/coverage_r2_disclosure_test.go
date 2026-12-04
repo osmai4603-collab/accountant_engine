@@ -8,9 +8,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	financialtypes "github.com/osmai4603-collab/accounting_engine/internal/kernel/types"
-	publicreporting "github.com/osmai4603-collab/accounting_engine/pkg/api/v1/reporting"
-	"github.com/osmai4603-collab/accounting_engine/pkg/spi/standards"
+	financialtypes "github.com/osmai4603-collab/accountant_engine/internal/kernel/types"
+	publicreporting "github.com/osmai4603-collab/accountant_engine/pkg/api/v1/reporting"
+	"github.com/osmai4603-collab/accountant_engine/pkg/spi/standards"
 )
 
 type covR2ProviderFunc func(context.Context, publicreporting.DisclosureQuery) ([]publicreporting.StructuredDisclosure, error)

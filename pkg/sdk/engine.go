@@ -4,15 +4,15 @@ import (
 	"context"
 	"time"
 
-	"github.com/osmai4603-collab/accounting_engine/pkg/api/v1/events"
-	"github.com/osmai4603-collab/accounting_engine/pkg/api/v1/journal"
-	"github.com/osmai4603-collab/accounting_engine/pkg/api/v1/reporting"
-	"github.com/osmai4603-collab/accounting_engine/pkg/api/v1/types"
-	publicapplication "github.com/osmai4603-collab/accounting_engine/pkg/spi/application"
-	publicconsolidation "github.com/osmai4603-collab/accounting_engine/pkg/spi/consolidation"
-	publicreconciliation "github.com/osmai4603-collab/accounting_engine/pkg/spi/reconciliation"
-	"github.com/osmai4603-collab/accounting_engine/pkg/spi/standards"
-	publicsubledger "github.com/osmai4603-collab/accounting_engine/pkg/spi/subledger"
+	"github.com/osmai4603-collab/accountant_engine/pkg/api/v1/events"
+	"github.com/osmai4603-collab/accountant_engine/pkg/api/v1/journal"
+	"github.com/osmai4603-collab/accountant_engine/pkg/api/v1/reporting"
+	"github.com/osmai4603-collab/accountant_engine/pkg/api/v1/types"
+	publicapplication "github.com/osmai4603-collab/accountant_engine/pkg/spi/application"
+	publicconsolidation "github.com/osmai4603-collab/accountant_engine/pkg/spi/consolidation"
+	publicreconciliation "github.com/osmai4603-collab/accountant_engine/pkg/spi/reconciliation"
+	"github.com/osmai4603-collab/accountant_engine/pkg/spi/standards"
+	publicsubledger "github.com/osmai4603-collab/accountant_engine/pkg/spi/subledger"
 )
 
 // Engine is the primary entry point to the embeddable accounting engine.

@@ -4,8 +4,8 @@ import (
 	"reflect"
 	"testing"
 
-	publicledger "github.com/osmai4603-collab/accounting_engine/pkg/api/v1/ledger"
-	"github.com/osmai4603-collab/accounting_engine/pkg/api/v1/types"
+	publicledger "github.com/osmai4603-collab/accountant_engine/pkg/api/v1/ledger"
+	"github.com/osmai4603-collab/accountant_engine/pkg/api/v1/types"
 )
 
 // TestPhase11_PublicLedgerBridgePreservesReferenceFieldContract is the public

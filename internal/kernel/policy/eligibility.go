@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/osmai4603-collab/accounting_engine/internal/kernel/journal"
-	"github.com/osmai4603-collab/accounting_engine/internal/kernel/masterdata"
-	apiTypes "github.com/osmai4603-collab/accounting_engine/internal/kernel/types"
+	"github.com/osmai4603-collab/accountant_engine/internal/kernel/journal"
+	"github.com/osmai4603-collab/accountant_engine/internal/kernel/masterdata"
+	apiTypes "github.com/osmai4603-collab/accountant_engine/internal/kernel/types"
 )
 
 var (

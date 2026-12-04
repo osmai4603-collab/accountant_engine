@@ -1,7 +1,7 @@
 package types
 
 import (
-	kernelTypes "github.com/osmai4603-collab/accounting_engine/internal/kernel/types"
+	kernelTypes "github.com/osmai4603-collab/accountant_engine/internal/kernel/types"
 )
 
 const (

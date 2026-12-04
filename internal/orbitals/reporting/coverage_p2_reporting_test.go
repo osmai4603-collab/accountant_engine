@@ -9,14 +9,14 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/osmai4603-collab/accounting_engine/internal/kernel/masterdata"
-	financialtypes "github.com/osmai4603-collab/accounting_engine/internal/kernel/types"
-	"github.com/osmai4603-collab/accounting_engine/internal/kernel/valuation"
-	"github.com/osmai4603-collab/accounting_engine/internal/orbitals/consolidation"
-	posting "github.com/osmai4603-collab/accounting_engine/internal/orbitals/postingcompat"
-	"github.com/osmai4603-collab/accounting_engine/internal/orbitals/subledgers"
-	publicreporting "github.com/osmai4603-collab/accounting_engine/pkg/api/v1/reporting"
-	"github.com/osmai4603-collab/accounting_engine/pkg/spi/standards"
+	"github.com/osmai4603-collab/accountant_engine/internal/kernel/masterdata"
+	financialtypes "github.com/osmai4603-collab/accountant_engine/internal/kernel/types"
+	"github.com/osmai4603-collab/accountant_engine/internal/kernel/valuation"
+	"github.com/osmai4603-collab/accountant_engine/internal/orbitals/consolidation"
+	posting "github.com/osmai4603-collab/accountant_engine/internal/orbitals/postingcompat"
+	"github.com/osmai4603-collab/accountant_engine/internal/orbitals/subledgers"
+	publicreporting "github.com/osmai4603-collab/accountant_engine/pkg/api/v1/reporting"
+	"github.com/osmai4603-collab/accountant_engine/pkg/spi/standards"
 	"github.com/shopspring/decimal"
 )
 

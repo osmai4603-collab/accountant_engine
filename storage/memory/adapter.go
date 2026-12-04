@@ -1,9 +1,9 @@
 package memory
 
 import (
-	publicevents "github.com/osmai4603-collab/accounting_engine/pkg/spi/events"
-	publicmasterdata "github.com/osmai4603-collab/accounting_engine/pkg/spi/masterdata"
-	"github.com/osmai4603-collab/accounting_engine/pkg/spi/storage"
+	publicevents "github.com/osmai4603-collab/accountant_engine/pkg/spi/events"
+	publicmasterdata "github.com/osmai4603-collab/accountant_engine/pkg/spi/masterdata"
+	"github.com/osmai4603-collab/accountant_engine/pkg/spi/storage"
 )
 
 // Adapter is the top-level memory storage adapter.

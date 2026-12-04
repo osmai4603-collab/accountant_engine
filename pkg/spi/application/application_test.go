@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/osmai4603-collab/accounting_engine/pkg/api/v1/types"
+	"github.com/osmai4603-collab/accountant_engine/pkg/api/v1/types"
 )
 
 func TestPrincipalContextRoundTrip(t *testing.T) {

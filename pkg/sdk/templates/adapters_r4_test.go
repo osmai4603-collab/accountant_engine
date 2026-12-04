@@ -3,8 +3,8 @@ package templates_test
 import (
 	"testing"
 
-	"github.com/osmai4603-collab/accounting_engine/pkg/api/v1/events"
-	"github.com/osmai4603-collab/accounting_engine/pkg/sdk/templates"
+	"github.com/osmai4603-collab/accountant_engine/pkg/api/v1/events"
+	"github.com/osmai4603-collab/accountant_engine/pkg/sdk/templates"
 )
 
 func TestR4SectorAdaptersExposeRules(t *testing.T) {

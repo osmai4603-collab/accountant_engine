@@ -4,7 +4,7 @@
 package types
 
 import (
-	kernelMasterdata "github.com/osmai4603-collab/accounting_engine/internal/kernel/masterdata"
+	kernelMasterdata "github.com/osmai4603-collab/accountant_engine/internal/kernel/masterdata"
 )
 
 type AccountType = kernelMasterdata.AccountType

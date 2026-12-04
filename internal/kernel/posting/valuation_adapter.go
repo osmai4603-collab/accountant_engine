@@ -3,7 +3,7 @@ package posting
 import (
 	"time"
 
-	"github.com/osmai4603-collab/accounting_engine/internal/kernel/journal"
+	"github.com/osmai4603-collab/accountant_engine/internal/kernel/journal"
 )
 
 // EntryValidatorAdapter adapts posting.ValidateEntryDoubleEntry for consumers

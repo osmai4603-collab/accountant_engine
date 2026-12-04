@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/osmai4603-collab/accounting_engine/internal/kernel/types"
+	"github.com/osmai4603-collab/accountant_engine/internal/kernel/types"
 )
 
 var (
