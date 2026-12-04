@@ -141,7 +141,7 @@ SELECT target.company_id, target.idempotency_key, target.source_system, target.e
 		scanErr := tx.QueryRow(ctx, claimSQL,
 			record.CompanyID, currentLedgerID(ctx), record.SourceSystem, record.IdempotencyKey,
 			record.PayloadHash, record.EventType, record.PayloadHashVersion,
-			record.EntryID, sn, record.Status,
+			record.EntryID, snapshot, record.Status,
 		).Scan(
 			&existing.CompanyID, &existing.IdempotencyKey, &existing.SourceSystem,
 			&existing.EventType, &existing.PayloadHash, &existing.PayloadHashVersion,

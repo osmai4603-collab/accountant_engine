@@ -580,11 +580,11 @@ func TestCoverageP2PostgresClosingAndEvents(t *testing.T) {
 		CompanyID: companyUUID, SourceSystem: "stripe", IdempotencyKey: " evt-1 ",
 		EventType: "payment", PayloadHash: "hash-1", PayloadHashVersion: "v1",
 	}
-	// The current claim SQL passes a nil entry_snapshot while the column is
-	// NOT NULL; exercise that error branch, then seed rows directly so the
-	// remaining ingestion lifecycle methods can still be covered.
-	if _, _, err := driver.ClaimPublicEventIngestion(ctx, first); err == nil {
-		t.Fatal("expected the current claim implementation to reject a nil snapshot")
+	// A new claim writes a durable default entry snapshot for the NOT NULL
+	// column before completion replaces it with the posted entry snapshot.
+	first.IdempotencyKey = "evt-claim"
+	if _, claimed, err := driver.ClaimPublicEventIngestion(ctx, first); err != nil || !claimed {
+		t.Fatalf("claim public event ingestion: claimed=%v err=%v", claimed, err)
 	}
 	for _, source := range []string{"stripe", publicevents.DefaultSourceSystem} {
 		if _, err := driver.Pool().Exec(ctx, `INSERT INTO public_event_ingestions(
