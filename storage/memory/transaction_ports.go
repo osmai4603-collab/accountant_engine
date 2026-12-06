@@ -45,6 +45,14 @@ func (t transactionAwareDriver) CommitPosting(ctx context.Context, commit storag
 	return transactionDriver(ctx, t.driver).CommitPosting(ctx, commit)
 }
 
+func (t transactionAwareDriver) CommitPostingWithMutations(
+	ctx context.Context,
+	commit storage.PostingCommit,
+	mutations []storage.PostingMutation,
+) (journal.JournalEntry, error) {
+	return transactionDriver(ctx, t.driver).CommitPostingWithMutations(ctx, commit, mutations)
+}
+
 func (t transactionAwareDriver) NextSequence(ctx context.Context, companyID types.CompanyID, journalID types.JournalID) (int64, error) {
 	return transactionDriver(ctx, t.driver).NextSequence(ctx, companyID, journalID)
 }
@@ -226,3 +234,4 @@ var _ masterdata.AnalyticalDimensionReader = transactionAwareDriver{}
 var _ masterdata.AnalyticalDimensionWriter = transactionAwareDriver{}
 var _ storage.PolicyStore = transactionAwareDriver{}
 var _ storage.TransactionBalanceReader = transactionAwareDriver{}
+var _ storage.AtomicPostingMutationWriter = transactionAwareDriver{}

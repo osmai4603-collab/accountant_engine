@@ -2,6 +2,7 @@ package sdk
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -327,13 +328,15 @@ func (s *applicationService) executePosting(ctx context.Context, entry journal.J
 		s.observePosting(ctx, opts.CorrelationID, entry.CompanyID, false, started, err)
 	}()
 
-	seq, err := s.ports.Sequences.NextSequence(ctx, entry.CompanyID, entry.JournalID)
-	if err != nil {
-		return journal.JournalEntry{}, fmt.Errorf("allocate sequence: %w", err)
-	}
-	entry.SequenceNumber = seq
-	if entry.EntryNumber == "" {
-		entry.EntryNumber = fmt.Sprintf("%d", seq)
+	if opts.Mutation == nil {
+		seq, sequenceErr := s.ports.Sequences.NextSequence(ctx, entry.CompanyID, entry.JournalID)
+		if sequenceErr != nil {
+			return journal.JournalEntry{}, fmt.Errorf("allocate sequence: %w", sequenceErr)
+		}
+		entry.SequenceNumber = seq
+		if entry.EntryNumber == "" {
+			entry.EntryNumber = fmt.Sprintf("%d", seq)
+		}
 	}
 
 	commit := storage.PostingCommit{
@@ -348,7 +351,97 @@ func (s *applicationService) executePosting(ctx context.Context, entry journal.J
 	// The adapter writes the entry, audit evidence and idempotency completion
 	// in one transaction. The SDK must not append audit records here: a failed
 	// append would otherwise leave unreconciled evidence outside that unit.
-	return s.ports.Posting.CommitPosting(ctx, commit)
+	if opts.Mutation == nil {
+		return s.ports.Posting.CommitPosting(ctx, commit)
+	}
+	mutationWriter, ok := s.ports.Posting.(storage.AtomicPostingMutationWriter)
+	if !ok {
+		return journal.JournalEntry{}, storage.ErrPostingMutationUnavailable
+	}
+	var partnerID *types.PartnerID
+	if opts.Mutation.PartnerID != nil {
+		partner := *opts.Mutation.PartnerID
+		partnerID = &partner
+	}
+	mutation := storage.PostingMutation{
+		Kind:             storage.PostingMutationKind(opts.Mutation.Kind),
+		CompanyID:        opts.Mutation.CompanyID,
+		RecordID:         opts.Mutation.RecordID,
+		ControlAccountID: opts.Mutation.ControlAccountID,
+		PartnerID:        partnerID,
+		ExpectedData:     append(json.RawMessage(nil), opts.Mutation.ExpectedData...),
+		UpdatedData:      append(json.RawMessage(nil), opts.Mutation.UpdatedData...),
+	}
+	return mutationWriter.CommitPostingWithMutations(ctx, commit, []storage.PostingMutation{mutation})
+}
+
+// LookupSubledgerPosting performs the same read-only idempotency gate as the
+// public posting path. Subledgers call it before reading mutable domain rows,
+// so a retry after an unknown commit outcome returns the original entry.
+func (s *applicationService) LookupSubledgerPosting(
+	ctx context.Context,
+	companyID types.CompanyID,
+	opts posting.PostOptions,
+) (journal.JournalEntry, bool, error) {
+	key := strings.TrimSpace(opts.IdempotencyKey)
+	if key == "" || companyID == (types.CompanyID{}) || len(opts.CallerPayload) == 0 || !json.Valid(opts.CallerPayload) {
+		return journal.JournalEntry{}, false, posting.ErrIdempotencyScopeRequired
+	}
+	lookup, ok := s.ports.Idempotency.(storage.IdempotencyLookup)
+	if !ok {
+		return journal.JournalEntry{}, false, storage.ErrIdempotencyUnavailable
+	}
+	ctx = storage.WithCompanyContext(ctx, companyID)
+	scope := posting.IdempotencyScope{
+		CompanyID: companyID,
+		Operation: posting.IdempotencyPosting,
+		Key:       key,
+	}
+	if err := scope.Validate(); err != nil {
+		return journal.JournalEntry{}, false, err
+	}
+	fingerprint := posting.FingerprintCallerIntent(scope, opts.ActorID, opts.CallerPayload)
+	record, found, err := lookup.Lookup(ctx, companyID, key)
+	if err != nil {
+		return journal.JournalEntry{}, false, fmt.Errorf("lookup subledger posting key: %w", err)
+	}
+	if !found {
+		return journal.JournalEntry{}, false, nil
+	}
+	if record.PayloadHash != "" && record.PayloadHash != fingerprint {
+		return journal.JournalEntry{}, false, storage.ErrIdempotencyPayloadConflict
+	}
+	switch record.Status {
+	case storage.IdempotencyCompleted:
+		if record.EntryID == nil {
+			return journal.JournalEntry{}, false, storage.ErrAtomicCommitFailed
+		}
+		entry, err := s.ports.Entries.GetEntry(ctx, companyID, *record.EntryID)
+		return entry, err == nil, err
+	case storage.IdempotencyStarted:
+		return journal.JournalEntry{}, false, storage.ErrIdempotencyInProgress
+	case storage.IdempotencyTerminal:
+		return journal.JournalEntry{}, false, storage.ErrIdempotencyPayloadConflict
+	default:
+		return journal.JournalEntry{}, false, nil
+	}
+}
+
+// PostSubledgerEntry sends an orbital-owned entry through the same kernel
+// pipeline and policies used by ordinary journal postings.
+func (s *applicationService) PostSubledgerEntry(
+	ctx context.Context,
+	entry journal.JournalEntry,
+	opts posting.PostOptions,
+) (journal.JournalEntry, error) {
+	if entry.Status != journal.EntryDraft {
+		return journal.JournalEntry{}, posting.ErrEntryNotDraft
+	}
+	ctx = storage.WithCompanyContext(ctx, entry.CompanyID)
+	if err := s.ensurePolicies(ctx, entry.CompanyID, entry.EffectiveDate); err != nil {
+		return journal.JournalEntry{}, classifyError(err)
+	}
+	return s.pipeline.PostEntry(ctx, entry, opts)
 }
 
 func (s *applicationService) executeReversalPosting(

@@ -2,6 +2,7 @@ package memory
 
 import (
 	"context"
+	"encoding/json"
 	"sort"
 	"sync"
 	"time"
@@ -36,6 +37,11 @@ type accountVersionKey struct {
 type dimensionKey struct {
 	kind types.AnalyticalDimensionKind
 	id   string
+}
+
+type subledgerOpenLineKey struct {
+	companyID types.CompanyID
+	recordID  uuid.UUID
 }
 
 type phase11PolicyVersionKey struct {
@@ -78,6 +84,8 @@ type Driver struct {
 	policyVersions map[phase11PolicyVersionKey]storage.PolicyVersion
 
 	journalSequences      map[string]int64
+	subledgerOpenLines    map[subledgerOpenLineKey]json.RawMessage
+	fixedAssets           map[subledgerOpenLineKey]json.RawMessage
 	entries               map[types.CompanyID]map[types.JournalEntryID]journal.JournalEntry
 	balances              map[accountBalanceKey]decimal.Decimal
 	auditRecords          []storage.AuditRecord
@@ -107,6 +115,8 @@ func newDriver() *Driver {
 		dimensionValues:       make(map[types.CompanyID]map[dimensionKey]masterdata.AnalyticalDimensionValue),
 		policyVersions:        make(map[phase11PolicyVersionKey]storage.PolicyVersion),
 		journalSequences:      make(map[string]int64),
+		subledgerOpenLines:    make(map[subledgerOpenLineKey]json.RawMessage),
+		fixedAssets:           make(map[subledgerOpenLineKey]json.RawMessage),
 		entries:               make(map[types.CompanyID]map[types.JournalEntryID]journal.JournalEntry),
 		balances:              make(map[accountBalanceKey]decimal.Decimal),
 		auditRecords:          make([]storage.AuditRecord, 0),
@@ -134,6 +144,8 @@ func (d *Driver) clone() *Driver {
 		dimensionValues:       make(map[types.CompanyID]map[dimensionKey]masterdata.AnalyticalDimensionValue, len(d.dimensionValues)),
 		policyVersions:        make(map[phase11PolicyVersionKey]storage.PolicyVersion, len(d.policyVersions)),
 		journalSequences:      make(map[string]int64, len(d.journalSequences)),
+		subledgerOpenLines:    make(map[subledgerOpenLineKey]json.RawMessage, len(d.subledgerOpenLines)),
+		fixedAssets:           make(map[subledgerOpenLineKey]json.RawMessage, len(d.fixedAssets)),
 		entries:               make(map[types.CompanyID]map[types.JournalEntryID]journal.JournalEntry, len(d.entries)),
 		balances:              make(map[accountBalanceKey]decimal.Decimal, len(d.balances)),
 		auditRecords:          make([]storage.AuditRecord, len(d.auditRecords)),
@@ -202,6 +214,12 @@ func (d *Driver) clone() *Driver {
 	for k, v := range d.journalSequences {
 		cp.journalSequences[k] = v
 	}
+	for k, v := range d.subledgerOpenLines {
+		cp.subledgerOpenLines[k] = append(json.RawMessage(nil), v...)
+	}
+	for k, v := range d.fixedAssets {
+		cp.fixedAssets[k] = append(json.RawMessage(nil), v...)
+	}
 	for cid, eMap := range d.entries {
 		cp.entries[cid] = make(map[types.JournalEntryID]journal.JournalEntry, len(eMap))
 		for eid, e := range eMap {
@@ -246,6 +264,8 @@ func (d *Driver) copyFrom(src *Driver) {
 	d.dimensionValues = src.dimensionValues
 	d.policyVersions = src.policyVersions
 	d.journalSequences = src.journalSequences
+	d.subledgerOpenLines = src.subledgerOpenLines
+	d.fixedAssets = src.fixedAssets
 	d.entries = src.entries
 	d.balances = src.balances
 	d.auditRecords = src.auditRecords
@@ -278,6 +298,8 @@ func (d *Driver) Close() error {
 	d.dimensionValues = nil
 	d.policyVersions = nil
 	d.journalSequences = nil
+	d.subledgerOpenLines = nil
+	d.fixedAssets = nil
 	d.entries = nil
 	d.balances = nil
 	d.auditRecords = nil

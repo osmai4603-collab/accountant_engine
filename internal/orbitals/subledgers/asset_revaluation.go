@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -115,17 +116,37 @@ func (l *FixedAssetLedger) RevalueAsset(assetID, journalID uuid.UUID, fairValue 
 
 func (l *FixedAssetLedger) RevalueAssetAtomic(
 	ctx context.Context,
-	engine *posting.Engine,
+	poster SubledgerPostingService,
 	assetID, journalID uuid.UUID,
 	fairValue financialtypes.Money,
 	asOf time.Time,
 	posterID string,
+	idempotencyKey ...string,
 ) (posting.JournalEntry, error) {
 	if err := ctx.Err(); err != nil {
 		return posting.JournalEntry{}, err
 	}
-	if assetID == uuid.Nil || journalID == uuid.Nil {
+	if assetID == uuid.Nil || journalID == uuid.Nil || l.companyID == uuid.Nil {
 		return posting.JournalEntry{}, ErrInvalidAsset
+	}
+	key := stableSubledgerKey("fixed-asset-revaluation", assetID, asOf)
+	if len(idempotencyKey) > 0 && strings.TrimSpace(idempotencyKey[0]) != "" {
+		key = idempotencyKey[0]
+	}
+	intent, err := json.Marshal(struct {
+		CompanyID string    `json:"company_id"`
+		AssetID   string    `json:"asset_id"`
+		JournalID string    `json:"journal_id"`
+		FairValue string    `json:"fair_value"`
+		Currency  string    `json:"currency"`
+		AsOf      time.Time `json:"as_of"`
+	}{l.companyID.String(), assetID.String(), journalID.String(), fairValue.Amount().String(), fairValue.Currency(), asOf.UTC()})
+	if err != nil {
+		return posting.JournalEntry{}, err
+	}
+	opts := subledgerPostOptions(posterID, key, "fixed asset revaluation", intent)
+	if replay, found, lookupErr := lookupSubledgerReplay(ctx, poster, l.companyID, opts); lookupErr != nil || found {
+		return replay, lookupErr
 	}
 	asset, err := l.repo.GetFixedAsset(ctx, l.companyID, assetID)
 	if err != nil {
@@ -141,19 +162,16 @@ func (l *FixedAssetLedger) RevalueAssetAtomic(
 		DocumentReference: revaluationReference(asset.ID, asOf),
 		CreatedAt:         time.Now().UTC(), Lines: lines,
 	}
-	if err := engine.CreateDraftContext(ctx, entry); err != nil {
+	updated.AppliedEntryIDs = append(append([]uuid.UUID(nil), asset.AppliedEntryIDs...), entry.ID)
+	mutation, err := fixedAssetPostingMutation(asset, updated)
+	if err != nil {
 		return posting.JournalEntry{}, err
 	}
-	updated.AppliedEntryIDs = append(append([]uuid.UUID(nil), asset.AppliedEntryIDs...), entry.ID)
-	attachment := &RevaluationAttachment{
-		AssetID: asset.ID, CompanyID: asset.CompanyID, FairValue: fairValue, AsOf: asOf,
-		EntryID:       entry.ID,
-		expectedAsset: cloneFixedAsset(asset), UpdatedAsset: updated,
+	posted, err := postSubledgerEntry(ctx, poster, entry, opts, mutation)
+	if err != nil {
+		return posting.JournalEntry{}, err
 	}
-	if err := engine.PostEntryWithAttachmentContext(ctx, &entry, posterID, attachment); err != nil {
-		return entry, err
-	}
-	return entry, nil
+	return posted, nil
 }
 
 func (l *FixedAssetLedger) RevalueAssetContext(

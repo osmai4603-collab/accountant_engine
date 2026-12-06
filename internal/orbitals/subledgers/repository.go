@@ -38,6 +38,8 @@ var (
 	ErrWriteOffPending                  = errors.New("subledger open line already has a pending write-off")
 	ErrNoPendingWriteOff                = errors.New("subledger open line has no pending write-off")
 	ErrCompanyScopeRequired             = errors.New("company scope is required")
+	ErrAtomicSubledgerPostingRequired   = errors.New("kernel posting service is required for atomic subledger posting")
+	ErrAtomicWriteOffPostingRequired    = ErrAtomicSubledgerPostingRequired
 )
 
 type Repository interface {

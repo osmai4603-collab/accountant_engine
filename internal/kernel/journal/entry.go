@@ -144,25 +144,29 @@ type EntryLine struct {
 }
 
 type JournalEntry struct {
-	ID                  types.JournalEntryID
-	CompanyID           types.CompanyID
-	JournalID           types.JournalID
-	FiscalPeriodID      types.FiscalPeriodID
-	EntryNumber         string
-	SequenceNumber      int64
-	LegalNumber         string
-	Status              EntryStatus
-	Classification      EntryClassification
-	AdjustingEntryType  AdjustingEntryType
-	AdjustmentReason    string
-	TargetPeriodNumber  int
-	EffectiveDate       time.Time
-	PostingDate         time.Time
-	Description         string
-	SourceModule        string
-	ReferenceID         string
-	TransactionCurrency string
-	ExchangeRate        decimal.Decimal
+	ID                          types.JournalEntryID
+	CompanyID                   types.CompanyID
+	JournalID                   types.JournalID
+	FiscalPeriodID              types.FiscalPeriodID
+	EntryNumber                 string
+	SequenceNumber              int64
+	LegalNumber                 string
+	Status                      EntryStatus
+	Classification              EntryClassification
+	AdjustingEntryType          AdjustingEntryType
+	AdjustmentReason            string
+	AdjustmentAuthorized        bool
+	AdjustmentApprovalReference string
+	ApprovedBy                  string
+	ApprovedAt                  *time.Time
+	TargetPeriodNumber          int
+	EffectiveDate               time.Time
+	PostingDate                 time.Time
+	Description                 string
+	SourceModule                string
+	ReferenceID                 string
+	TransactionCurrency         string
+	ExchangeRate                decimal.Decimal
 	// PolicyFingerprint is the deterministic digest of the policy versions
 	// resolved at posting time (ADR P5-01). It is audit attribution, not an
 	// authorization decision, and is required to stay stable after posting.
@@ -194,6 +198,7 @@ func (entry JournalEntry) Clone() JournalEntry {
 		clone.Lines[i].BusinessUnitID = clonePointer(line.BusinessUnitID)
 	}
 	clone.PostedAt = clonePointer(entry.PostedAt)
+	clone.ApprovedAt = clonePointer(entry.ApprovedAt)
 	clone.CancelledAt = clonePointer(entry.CancelledAt)
 	clone.ReversalOfID = clonePointer(entry.ReversalOfID)
 	clone.ReversedByID = clonePointer(entry.ReversedByID)

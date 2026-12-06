@@ -7,12 +7,55 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	kerneljournal "github.com/osmai4603-collab/accountant_engine/internal/kernel/journal"
+	kernelposting "github.com/osmai4603-collab/accountant_engine/internal/kernel/posting"
 	financialtypes "github.com/osmai4603-collab/accountant_engine/internal/kernel/types"
 	posting "github.com/osmai4603-collab/accountant_engine/internal/orbitals/postingcompat"
 	apisubledger "github.com/osmai4603-collab/accountant_engine/pkg/api/v1/subledger"
 	apitypes "github.com/osmai4603-collab/accountant_engine/pkg/api/v1/types"
 	"github.com/shopspring/decimal"
 )
+
+type r3TestPoster struct {
+	entries   map[string]kerneljournal.JournalEntry
+	payloads  map[string]string
+	mutations []kernelposting.AtomicPostingMutation
+	sequence  int64
+}
+
+func (p *r3TestPoster) LookupSubledgerPosting(_ context.Context, _ financialtypes.CompanyID, opts kernelposting.PostOptions) (kerneljournal.JournalEntry, bool, error) {
+	if p.entries == nil {
+		p.entries = make(map[string]kerneljournal.JournalEntry)
+		p.payloads = make(map[string]string)
+	}
+	entry, ok := p.entries[opts.IdempotencyKey]
+	if !ok {
+		return kerneljournal.JournalEntry{}, false, nil
+	}
+	if p.payloads[opts.IdempotencyKey] != string(opts.CallerPayload) {
+		return kerneljournal.JournalEntry{}, false, kernelposting.ErrIdempotencyConflict
+	}
+	return entry, true, nil
+}
+
+func (p *r3TestPoster) PostSubledgerEntry(_ context.Context, entry kerneljournal.JournalEntry, opts kernelposting.PostOptions) (kerneljournal.JournalEntry, error) {
+	if p.entries == nil {
+		p.entries = make(map[string]kerneljournal.JournalEntry)
+		p.payloads = make(map[string]string)
+	}
+	p.sequence++
+	entry.Status = kerneljournal.EntryPosted
+	entry.SequenceNumber = p.sequence
+	entry.PostedBy = opts.ActorID
+	entry.PostingDate = time.Now().UTC()
+	entry.PostedAt = &entry.PostingDate
+	p.entries[opts.IdempotencyKey] = entry
+	p.payloads[opts.IdempotencyKey] = string(opts.CallerPayload)
+	if opts.Mutation != nil {
+		p.mutations = append(p.mutations, *opts.Mutation)
+	}
+	return entry, nil
+}
 
 type apisubledgerFixedAssetType = apisubledger.FixedAsset
 
@@ -255,12 +298,12 @@ func TestCovRevalueAssetAtomicAndAttachment(t *testing.T) {
 	repo := &covAssetState{MemoryRepository: NewMemoryRepository()}
 	covSaveAsset(t, repo.MemoryRepository, asset)
 	ledger := NewFixedAssetLedgerForCompany(repo, nil, companyID)
-	engine := posting.NewEngineWithStore(nil, repo)
+	engine := &r3TestPoster{}
 	fairValue := covMoney(t, "1200", "USD")
 	asOf := covDate(5)
 
 	entry, err := ledger.RevalueAssetAtomic(ctx, engine, assetID, journalID, fairValue, asOf, "poster")
-	if !errors.Is(err, ErrInvalidAsset) || entry.Status != posting.EntryDraft {
+	if err != nil || entry.Status != posting.EntryPosted {
 		t.Fatalf("atomic revaluation: %+v err=%v", entry, err)
 	}
 	unchanged, err := repo.GetFixedAsset(ctx, companyID, assetID)
@@ -279,7 +322,7 @@ func TestCovRevalueAssetAtomicAndAttachment(t *testing.T) {
 	if _, err := ledger.RevalueAssetAtomic(ctx, engine, uuid.New(), journalID, fairValue, asOf, "poster"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("unknown asset error = %v", err)
 	}
-	if _, err := ledger.RevalueAssetAtomic(ctx, engine, assetID, journalID, covMoney(t, "1000", "USD"), asOf, "poster"); !errors.Is(err, ErrInvalidAsset) {
+	if _, err := ledger.RevalueAssetAtomic(ctx, engine, assetID, journalID, covMoney(t, "1000", "USD"), asOf, "poster", "invalid-revaluation"); !errors.Is(err, ErrInvalidAsset) {
 		t.Fatalf("zero movement error = %v", err)
 	}
 	if _, err := ledger.RevalueAssetAtomic(ctx, nil, assetID, journalID, fairValue, asOf, "poster"); err == nil {
@@ -439,7 +482,7 @@ func TestCovDepreciateAssetAtomicAndAttachment(t *testing.T) {
 	repo := &covAssetState{MemoryRepository: NewMemoryRepository()}
 	covSaveAsset(t, repo.MemoryRepository, asset)
 	ledger := NewFixedAssetLedgerForCompany(repo, nil, companyID)
-	engine := posting.NewEngineWithStore(nil, repo)
+	engine := &r3TestPoster{}
 	asOf := covDate(5)
 
 	entry, err := ledger.DepreciateAssetAtomic(ctx, engine, assetID, journalID, asOf, "poster")
@@ -453,20 +496,20 @@ func TestCovDepreciateAssetAtomicAndAttachment(t *testing.T) {
 	if _, err := ledger.DepreciateAssetAtomic(ctx, engine, uuid.New(), journalID, asOf, "poster"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("unknown asset error = %v", err)
 	}
-	if _, err := ledger.DepreciateAssetAtomic(ctx, engine, assetID, journalID, asOf, "poster"); !errors.Is(err, ErrAlreadyExists) {
-		t.Fatalf("same month error = %v", err)
+	if replay, err := ledger.DepreciateAssetAtomic(ctx, engine, assetID, journalID, asOf, "poster"); err != nil || replay.ID != entry.ID {
+		t.Fatalf("same-month retry should replay: entry=%+v err=%v", replay, err)
 	}
 	earlierMonth := covDate(1).AddDate(0, -1, 5)
 	if _, err := ledger.DepreciateAssetAtomic(ctx, engine, assetID, journalID, earlierMonth, "poster"); !errors.Is(err, ErrInvalidAsset) {
 		t.Fatalf("earlier as-of error = %v", err)
 	}
 	nextMonth := covDate(1).AddDate(0, 1, 5)
-	if _, err := ledger.DepreciateAssetAtomic(ctx, nil, assetID, journalID, nextMonth, "poster"); err == nil {
-		t.Fatal("expected nil engine failure")
+	if _, err := ledger.DepreciateAssetAtomic(ctx, nil, assetID, journalID, nextMonth, "poster"); !errors.Is(err, ErrAtomicSubledgerPostingRequired) {
+		t.Fatalf("nil posting service error = %v", err)
 	}
-	sqlEngine := posting.NewEngineWithStore(nil, struct{}{})
-	if _, err := ledger.DepreciateAssetAtomic(ctx, sqlEngine, assetID, journalID, nextMonth, "poster"); err == nil {
-		t.Fatal("expected SQL fallback failure")
+	sqlEngine := &r3TestPoster{}
+	if _, err := ledger.DepreciateAssetAtomic(ctx, sqlEngine, assetID, journalID, nextMonth, "poster"); err != nil || len(sqlEngine.mutations) != 1 || sqlEngine.mutations[0].Kind != kernelposting.AtomicMutationFixedAssetUpdate {
+		t.Fatalf("typed fixed-asset mutation: mutations=%+v err=%v", sqlEngine.mutations, err)
 	}
 	disposed := asset
 	disposedAt := covDate(4)
@@ -510,9 +553,11 @@ func TestCovDepreciateAssetAtomicAndAttachment(t *testing.T) {
 		Authorized: true, Reason: " revision ", ApprovalReference: " APR-1 ",
 		ApprovedBy: " CFO ", ApprovedAt: covDate(4), TargetPeriodNumber: 1,
 	}
-	adjustingEntry, err := adjustingLedger.DepreciateAssetAdjustingAtomic(ctx, posting.NewEngineWithStore(nil, adjustingRepo),
+	adjustingEntry, err := adjustingLedger.DepreciateAssetAdjustingAtomic(ctx, &r3TestPoster{},
 		adjustingAsset.ID, uuid.New(), covDate(6), "poster", approval)
-	if err != nil || adjustingEntry.Classification != posting.EntryClassAdjusting || adjustingEntry.AdjustmentReason != "revision" {
+	if err != nil || adjustingEntry.Classification != posting.EntryClassAdjusting || adjustingEntry.AdjustmentReason != "revision" ||
+		!adjustingEntry.AdjustmentAuthorized || adjustingEntry.AdjustmentApprovalReference != "APR-1" ||
+		adjustingEntry.ApprovedBy != "CFO" || adjustingEntry.ApprovedAt == nil || !adjustingEntry.ApprovedAt.Equal(approval.ApprovedAt.UTC()) {
 		t.Fatalf("adjusting entry: %+v err=%v", adjustingEntry, err)
 	}
 
@@ -682,8 +727,8 @@ func TestCovFixedAssetOperationAtomicAndValidation(t *testing.T) {
 	if err := attachment.ExecuteAtomicMutation(ctxOrBackground(), &covAtomicTx{state: state}, mismatched); !errors.Is(err, ErrInvalidAsset) {
 		t.Fatalf("mismatched entry error = %v", err)
 	}
-	if err := postFixedAssetOperation(ctxOrBackground(), nil, &draft, expected, updated, "poster"); !errors.Is(err, posting.ErrInvalidEntry) {
-		t.Fatalf("nil engine error = %v", err)
+	if err := postFixedAssetOperation(ctxOrBackground(), nil, &draft, expected, updated, "poster"); !errors.Is(err, ErrAtomicSubledgerPostingRequired) {
+		t.Fatalf("nil posting service error = %v", err)
 	}
 
 	cleared := updated
@@ -700,10 +745,10 @@ func TestCovFixedAssetOperationAtomicAndValidation(t *testing.T) {
 	disposalAsset.CurrentBookValue = covMoney(t, "900", "USD")
 	covSaveAsset(t, disposalRepo.MemoryRepository, disposalAsset)
 	disposalLedger := NewFixedAssetLedgerForCompany(disposalRepo, nil, companyID)
-	disposalEngine := posting.NewEngineWithStore(nil, disposalRepo)
+	disposalEngine := &r3TestPoster{}
 	disposalEntry, err := disposalLedger.DisposeAssetAtomic(ctxOrBackground(), disposalEngine, disposalAsset.ID,
 		covDate(5), covMoney(t, "900", "USD"), uuid.New(), "poster")
-	if !errors.Is(err, ErrInvalidAsset) || disposalEntry.Status != posting.EntryDraft {
+	if err != nil || disposalEntry.Status != posting.EntryPosted {
 		t.Fatalf("atomic disposal: %+v err=%v", disposalEntry, err)
 	}
 	disposed, err := disposalRepo.GetFixedAsset(ctxOrBackground(), companyID, disposalAsset.ID)
@@ -715,10 +760,10 @@ func TestCovFixedAssetOperationAtomicAndValidation(t *testing.T) {
 	impairAsset := covAssetFixture(t, companyID, uuid.New())
 	covSaveAsset(t, impairRepo.MemoryRepository, impairAsset)
 	impairLedger := NewFixedAssetLedgerForCompany(impairRepo, nil, companyID)
-	impairEngine := posting.NewEngineWithStore(nil, impairRepo)
+	impairEngine := &r3TestPoster{}
 	impairEntry, err := impairLedger.ImpairAssetAtomic(ctxOrBackground(), impairEngine, impairAsset.ID,
 		covMoney(t, "200", "USD"), uuid.New(), covDate(5), "poster")
-	if !errors.Is(err, ErrInvalidAsset) || impairEntry.Status != posting.EntryDraft {
+	if err != nil || impairEntry.Status != posting.EntryPosted {
 		t.Fatalf("atomic impairment: %+v err=%v", impairEntry, err)
 	}
 	impaired, err := impairRepo.GetFixedAsset(ctxOrBackground(), companyID, impairAsset.ID)
@@ -731,10 +776,10 @@ func TestCovFixedAssetOperationAtomicAndValidation(t *testing.T) {
 	postImpairAsset := covAssetFixture(t, companyID, uuid.New())
 	covSaveAsset(t, postImpairRepo.MemoryRepository, postImpairAsset)
 	postImpairLedger := NewFixedAssetLedgerForCompany(postImpairRepo, nil, companyID)
-	postImpairEngine := posting.NewEngineWithStore(nil, postImpairRepo)
-	if _, err := postImpairLedger.PostImpairmentAtomic(ctxOrBackground(), postImpairEngine, postImpairAsset.ID,
-		covMoney(t, "800", "USD"), uuid.New(), covDate(5), "poster"); !errors.Is(err, ErrInvalidAsset) {
-		t.Fatalf("atomic post impairment error = %v", err)
+	postImpairEngine := &r3TestPoster{}
+	if postedImpairment, err := postImpairLedger.PostImpairmentAtomic(ctxOrBackground(), postImpairEngine, postImpairAsset.ID,
+		covMoney(t, "800", "USD"), uuid.New(), covDate(5), "poster"); err != nil || postedImpairment.Status != posting.EntryPosted {
+		t.Fatalf("atomic post impairment: %+v err=%v", postedImpairment, err)
 	}
 
 	invalidRecovery := []struct {

@@ -2,6 +2,7 @@ package contract_parity
 
 import (
 	"context"
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -10,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/osmai4603-collab/accountant_engine/pkg/api/v1/types"
 	publicmasterdata "github.com/osmai4603-collab/accountant_engine/pkg/spi/masterdata"
 	"github.com/osmai4603-collab/accountant_engine/pkg/spi/storage"
 	"github.com/osmai4603-collab/accountant_engine/storage/memory"
@@ -19,12 +21,13 @@ import (
 // StorageAdapterHarness wraps an adapter under test, exposing its storage.Ports,
 // MasterData store, and declared Capabilities.
 type StorageAdapterHarness struct {
-	Name         string
-	Ports        storage.Ports
-	MasterData   publicmasterdata.Store
-	Capabilities storage.AdapterCapabilities
-	PostgresPool *pgxpool.Pool // available only to PostgreSQL failure-injection tests
-	Cleanup      func()
+	Name           string
+	Ports          storage.Ports
+	MasterData     publicmasterdata.Store
+	Capabilities   storage.AdapterCapabilities
+	PostgresPool   *pgxpool.Pool // available only to PostgreSQL failure-injection tests
+	OpenLineExists func(context.Context, types.CompanyID, uuid.UUID) (bool, error)
+	Cleanup        func()
 
 	// SemanticDifferences records intentional, documented behavioral
 	// differences observed by a scenario. It is empty when a scenario observed
@@ -58,7 +61,17 @@ func NewMemoryStorageHarness(t *testing.T, f UnifiedFixture) *StorageAdapterHarn
 		Ports:        drv.Ports(),
 		MasterData:   mdStore,
 		Capabilities: drv.Capabilities(),
-		Cleanup:      func() {},
+		OpenLineExists: func(ctx context.Context, companyID types.CompanyID, id uuid.UUID) (bool, error) {
+			_, err := drv.Driver().GetOpenLineJSON(ctx, companyID, id)
+			if err != nil {
+				if strings.Contains(err.Error(), "open line not found") {
+					return false, nil
+				}
+				return false, err
+			}
+			return true, nil
+		},
+		Cleanup: func() {},
 	}
 }
 
@@ -134,6 +147,14 @@ func NewPostgresStorageHarness(t *testing.T, f UnifiedFixture) *StorageAdapterHa
 		MasterData:   mdStore,
 		Capabilities: adapter.Capabilities(),
 		PostgresPool: testPool,
+		OpenLineExists: func(ctx context.Context, companyID types.CompanyID, id uuid.UUID) (bool, error) {
+			var exists bool
+			err := testPool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM subledger_open_lines WHERE company_id=$1 AND id=$2)`, uuid.UUID(companyID), id).Scan(&exists)
+			if err != nil && errors.Is(err, pgx.ErrNoRows) {
+				return false, nil
+			}
+			return exists, err
+		},
 		Cleanup: func() {
 			adapter.Close()
 			testPool.Close()

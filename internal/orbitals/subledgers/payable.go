@@ -119,29 +119,31 @@ func (l *PayableLedger) validateCompany(companyID uuid.UUID) error {
 
 // Deprecated: use PostInvoiceEntryContext.
 func (l *PayableLedger) PostInvoiceEntry(
-	engine *posting.Engine,
+	poster SubledgerPostingService,
 	entry *posting.JournalEntry,
 	partnerID, controlAccountID uuid.UUID,
 	amount financialtypes.Money,
 	documentDate, dueDate time.Time,
 	reference, posterID string,
+	idempotencyKey ...string,
 ) (OpenLine, error) {
-	return l.PostInvoiceEntryContext(context.Background(), engine, entry, partnerID, controlAccountID, amount, documentDate, dueDate, reference, posterID)
+	return l.PostInvoiceEntryContext(context.Background(), poster, entry, partnerID, controlAccountID, amount, documentDate, dueDate, reference, posterID, idempotencyKey...)
 }
 
 func (l *PayableLedger) PostInvoiceEntryContext(
 	ctx context.Context,
-	engine *posting.Engine,
+	poster SubledgerPostingService,
 	entry *posting.JournalEntry,
 	partnerID, controlAccountID uuid.UUID,
 	amount financialtypes.Money,
 	documentDate, dueDate time.Time,
 	reference, posterID string,
+	idempotencyKey ...string,
 ) (OpenLine, error) {
 	return postInvoiceEntryContext(
 		ctx,
-		engine, entry, l.companyID, partnerID, controlAccountID, LinePayable,
-		amount, documentDate, dueDate, reference, posterID,
+		l.repo, poster, entry, l.companyID, partnerID, controlAccountID, LinePayable,
+		amount, documentDate, dueDate, reference, posterID, idempotencyKey...,
 	)
 }
 

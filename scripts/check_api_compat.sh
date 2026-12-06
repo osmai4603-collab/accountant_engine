@@ -15,28 +15,31 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 baseline="$repo_root/docs/api/v1.snapshot"
 current="$(mktemp)"
-trap 'rm -f "$current"' EXIT
+normalized_baseline="$(mktemp)"
+normalized_current="$(mktemp)"
+trap 'rm -f "$current" "$normalized_baseline" "$normalized_current"' EXIT
+module_path="$(awk '/^module /{print $2; exit}' "$repo_root/go.mod")"
 
 packages=(
-  "github.com/osmai4603-collab/accounting_engine/pkg/api"
-  "github.com/osmai4603-collab/accounting_engine/pkg/api/v1"
-  "github.com/osmai4603-collab/accounting_engine/pkg/api/v1/events"
-  "github.com/osmai4603-collab/accounting_engine/pkg/api/v1/governance"
-  "github.com/osmai4603-collab/accounting_engine/pkg/api/v1/journal"
-  "github.com/osmai4603-collab/accounting_engine/pkg/api/v1/ledger"
-  "github.com/osmai4603-collab/accounting_engine/pkg/api/v1/reporting"
-  "github.com/osmai4603-collab/accounting_engine/pkg/api/v1/subledger"
-  "github.com/osmai4603-collab/accounting_engine/pkg/api/v1/types"
-  "github.com/osmai4603-collab/accounting_engine/pkg/sdk"
-  "github.com/osmai4603-collab/accounting_engine/pkg/sdk/templates"
-  "github.com/osmai4603-collab/accounting_engine/pkg/spi/application"
-  "github.com/osmai4603-collab/accounting_engine/pkg/spi/events"
-  "github.com/osmai4603-collab/accounting_engine/pkg/spi/masterdata"
-  "github.com/osmai4603-collab/accounting_engine/pkg/spi/standards"
-  "github.com/osmai4603-collab/accounting_engine/pkg/spi/storage"
-  "github.com/osmai4603-collab/accounting_engine/pkg/spi/subledger"
-  "github.com/osmai4603-collab/accounting_engine/storage/memory"
-  "github.com/osmai4603-collab/accounting_engine/storage/postgres"
+  "$module_path/pkg/api"
+  "$module_path/pkg/api/v1"
+  "$module_path/pkg/api/v1/events"
+  "$module_path/pkg/api/v1/governance"
+  "$module_path/pkg/api/v1/journal"
+  "$module_path/pkg/api/v1/ledger"
+  "$module_path/pkg/api/v1/reporting"
+  "$module_path/pkg/api/v1/subledger"
+  "$module_path/pkg/api/v1/types"
+  "$module_path/pkg/sdk"
+  "$module_path/pkg/sdk/templates"
+  "$module_path/pkg/spi/application"
+  "$module_path/pkg/spi/events"
+  "$module_path/pkg/spi/masterdata"
+  "$module_path/pkg/spi/standards"
+  "$module_path/pkg/spi/storage"
+  "$module_path/pkg/spi/subledger"
+  "$module_path/storage/memory"
+  "$module_path/storage/postgres"
 )
 
 cd "$repo_root"
@@ -54,7 +57,18 @@ if [[ ! -f "$baseline" ]]; then
   exit 1
 fi
 
-removed="$(comm -23 <(sort "$baseline") <(sort "$current"))"
+# The committed snapshot predates the module rename and records
+# github.com/osmai4603-collab/accounting_engine. Normalize that historical
+# import prefix for comparison without changing the snapshot on disk. The
+# snapshot also includes private fields in memory.Driver's rendered struct
+# type; its exported methods are still checked, while private layout is ignored.
+normalize_snapshot() {
+  sed "s#github.com/osmai4603-collab/accounting_engine#$module_path#g" "$1" |
+    awk 'index($0, "/storage/memory Driver type ") && index($0, " struct{mu sync.RWMutex;") { next } { print }'
+}
+normalize_snapshot "$baseline" >"$normalized_baseline"
+normalize_snapshot "$current" >"$normalized_current"
+removed="$(comm -23 <(sort "$normalized_baseline") <(sort "$normalized_current"))"
 if [[ -n "$removed" ]]; then
   echo "ERROR: unannounced breaking API changes detected:" >&2
   echo "$removed" >&2

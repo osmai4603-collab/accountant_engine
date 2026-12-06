@@ -26,6 +26,19 @@ func CheckAccountEligibility(
 	entry *journal.JournalEntry,
 	accounts map[apiTypes.AccountID]masterdata.Account,
 ) error {
+	return CheckAccountEligibilityWithControlAccounts(ctx, entry, accounts, nil)
+}
+
+// CheckAccountEligibilityWithControlAccounts permits a caller to post only
+// the listed control accounts when an explicit subledger mutation owns the
+// corresponding open-line creation. All ordinary postings retain the default
+// prohibition.
+func CheckAccountEligibilityWithControlAccounts(
+	ctx context.Context,
+	entry *journal.JournalEntry,
+	accounts map[apiTypes.AccountID]masterdata.Account,
+	allowedControlAccounts map[apiTypes.AccountID]struct{},
+) error {
 	if entry == nil {
 		return ErrNilJournalEntry
 	}
@@ -48,7 +61,9 @@ func CheckAccountEligibility(
 			return fmt.Errorf("%w: account %s", ErrAccountNotEffective, acc.Code)
 		}
 		if acc.IsControlAccount {
-			return fmt.Errorf("%w: %s", ErrControlAccountNotPostable, acc.Code)
+			if _, allowed := allowedControlAccounts[line.AccountID]; !allowed {
+				return fmt.Errorf("%w: %s", ErrControlAccountNotPostable, acc.Code)
+			}
 		}
 		if acc.RequiresCostCenter &&
 			(line.CostCenterID == nil || *line.CostCenterID == (apiTypes.CostCenterID{})) {

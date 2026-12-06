@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	kernelposting "github.com/osmai4603-collab/accountant_engine/internal/kernel/posting"
 	financialtypes "github.com/osmai4603-collab/accountant_engine/internal/kernel/types"
 	"github.com/osmai4603-collab/accountant_engine/internal/orbitals/postingcompat"
 
@@ -416,21 +417,23 @@ func (a *DepreciationAttachment) ExecuteAtomicMutation(ctx context.Context, tx p
 // المرجع: IAS 16.43–62
 func (l *FixedAssetLedger) DepreciateAssetAtomic(
 	ctx context.Context,
-	engine *posting.Engine,
+	poster SubledgerPostingService,
 	assetID, journalID uuid.UUID,
 	asOf time.Time,
 	posterID string,
+	idempotencyKey ...string,
 ) (posting.JournalEntry, error) {
-	return l.depreciateAssetAtomic(ctx, engine, assetID, journalID, asOf, posterID, nil)
+	return l.depreciateAssetAtomic(ctx, poster, assetID, journalID, asOf, posterID, nil, idempotencyKey...)
 }
 
 func (l *FixedAssetLedger) DepreciateAssetAdjustingAtomic(
 	ctx context.Context,
-	engine *posting.Engine,
+	poster SubledgerPostingService,
 	assetID, journalID uuid.UUID,
 	asOf time.Time,
 	posterID string,
 	approval FixedAssetAdjustmentApproval,
+	idempotencyKey ...string,
 ) (posting.JournalEntry, error) {
 	if !approval.Authorized || strings.TrimSpace(approval.Reason) == "" ||
 		strings.TrimSpace(approval.ApprovalReference) == "" ||
@@ -438,19 +441,38 @@ func (l *FixedAssetLedger) DepreciateAssetAdjustingAtomic(
 		strings.TrimSpace(posterID) == "" {
 		return posting.JournalEntry{}, posting.ErrAdjustingEntryMetadataRequired
 	}
-	return l.depreciateAssetAtomic(ctx, engine, assetID, journalID, asOf, posterID, &approval)
+	return l.depreciateAssetAtomic(ctx, poster, assetID, journalID, asOf, posterID, &approval, idempotencyKey...)
 }
 
 func (l *FixedAssetLedger) depreciateAssetAtomic(
 	ctx context.Context,
-	engine *posting.Engine,
+	poster SubledgerPostingService,
 	assetID, journalID uuid.UUID,
 	asOf time.Time,
 	posterID string,
 	approval *FixedAssetAdjustmentApproval,
+	idempotencyKey ...string,
 ) (posting.JournalEntry, error) {
-	if journalID == uuid.Nil {
+	if ctx == nil || journalID == uuid.Nil || l.companyID == uuid.Nil {
 		return posting.JournalEntry{}, ErrInvalidAsset
+	}
+	key := stableSubledgerKey("fixed-asset-depreciation", assetID, asOf)
+	if len(idempotencyKey) > 0 && strings.TrimSpace(idempotencyKey[0]) != "" {
+		key = idempotencyKey[0]
+	}
+	intent, err := json.Marshal(struct {
+		CompanyID string                        `json:"company_id"`
+		AssetID   string                        `json:"asset_id"`
+		JournalID string                        `json:"journal_id"`
+		AsOf      time.Time                     `json:"as_of"`
+		Approval  *FixedAssetAdjustmentApproval `json:"approval,omitempty"`
+	}{l.companyID.String(), assetID.String(), journalID.String(), asOf.UTC(), approval})
+	if err != nil {
+		return posting.JournalEntry{}, err
+	}
+	opts := subledgerPostOptions(posterID, key, "fixed asset depreciation", intent)
+	if replay, found, lookupErr := lookupSubledgerReplay(ctx, poster, l.companyID, opts); lookupErr != nil || found {
+		return replay, lookupErr
 	}
 	asset, err := l.repo.GetFixedAsset(ctx, l.companyID, assetID)
 	if err != nil {
@@ -481,6 +503,7 @@ func (l *FixedAssetLedger) depreciateAssetAtomic(
 		DocumentReference: depreciationReference(asset.ID, asOf),
 		Lines:             lines,
 	}
+	updated.AppliedEntryIDs = append(append([]uuid.UUID(nil), asset.AppliedEntryIDs...), entry.ID)
 	if approval != nil {
 		approvedAt := approval.ApprovedAt.UTC()
 		entry.Classification = posting.EntryClassAdjusting
@@ -493,19 +516,11 @@ func (l *FixedAssetLedger) depreciateAssetAtomic(
 		entry.CreatedBy = posterID
 		entry.TargetPeriodNumber = approval.TargetPeriodNumber
 	}
-	if err := engine.CreateDraftContext(ctx, entry); err != nil {
+	mutation, err := fixedAssetPostingMutation(asset, updated)
+	if err != nil {
 		return posting.JournalEntry{}, err
 	}
-
-	attachment := &DepreciationAttachment{
-		AssetID: assetID, CompanyID: asset.CompanyID, EntryID: entry.ID,
-		Amount: expense, AsOf: asOf, expectedAsset: cloneFixedAsset(asset), UpdatedAsset: updated,
-	}
-
-	if err := engine.PostEntryWithAttachmentContext(ctx, &entry, posterID, attachment); err != nil {
-		return posting.JournalEntry{}, err
-	}
-	return entry, nil
+	return postSubledgerEntry(ctx, poster, entry, opts, mutation)
 }
 
 func (l *FixedAssetLedger) CapitalizeCWIPContext(
@@ -555,6 +570,68 @@ func (l *FixedAssetLedger) CapitalizeCWIPContext(
 		return posting.JournalEntry{}, err
 	}
 	return entry, nil
+}
+
+// CapitalizeCWIPAtomic posts the capitalization and changes the asset from
+// CWIP to in-service state in one kernel/storage commit.
+func (l *FixedAssetLedger) CapitalizeCWIPAtomic(
+	ctx context.Context,
+	poster SubledgerPostingService,
+	assetID, journalID uuid.UUID,
+	asOf time.Time,
+	posterID string,
+	idempotencyKey ...string,
+) (posting.JournalEntry, error) {
+	if ctx == nil || l.companyID == uuid.Nil || assetID == uuid.Nil || journalID == uuid.Nil || asOf.IsZero() {
+		return posting.JournalEntry{}, ErrInvalidAsset
+	}
+	key := stableSubledgerKey("fixed-asset-cwip-capitalization", assetID, asOf)
+	if len(idempotencyKey) > 0 && strings.TrimSpace(idempotencyKey[0]) != "" {
+		key = idempotencyKey[0]
+	}
+	intent, err := json.Marshal(struct {
+		CompanyID, AssetID, JournalID string
+		AsOf                          time.Time
+	}{
+		l.companyID.String(), assetID.String(), journalID.String(), asOf.UTC()})
+	if err != nil {
+		return posting.JournalEntry{}, err
+	}
+	opts := subledgerPostOptions(posterID, key, "fixed asset CWIP capitalization", intent)
+	if replay, found, lookupErr := lookupSubledgerReplay(ctx, poster, l.companyID, opts); lookupErr != nil || found {
+		return replay, lookupErr
+	}
+	asset, err := l.repo.GetFixedAsset(ctx, l.companyID, assetID)
+	if err != nil {
+		return posting.JournalEntry{}, err
+	}
+	if !asset.IsCWIP || asset.CWIPAccountID == uuid.Nil || asset.AssetAccountID == uuid.Nil || asset.DisposedAt != nil ||
+		asset.PendingOperation != "" || asset.CurrentBookValue.Currency() == "" || asset.CurrentBookValue.IsNegative() || asset.CurrentBookValue.Amount().IsZero() {
+		return posting.JournalEntry{}, ErrInvalidAsset
+	}
+	zero, err := financialtypes.Zero(asset.CurrentBookValue.Currency())
+	if err != nil {
+		return posting.JournalEntry{}, err
+	}
+	entryID := uuid.New()
+	entry := posting.JournalEntry{CompanyID: asset.CompanyID, ID: entryID, JournalID: journalID, EntryDate: asOf, Date: asOf,
+		Status: posting.EntryDraft, DocumentReference: cwipCapitalizationReference(asset.ID, entryID), CreatedBy: opts.ActorID, CreatedAt: time.Now().UTC(),
+		Lines: []posting.JournalEntryLine{
+			{CompanyID: asset.CompanyID, ID: uuid.New(), AccountID: asset.AssetAccountID, Debit: asset.CurrentBookValue, Credit: zero},
+			{CompanyID: asset.CompanyID, ID: uuid.New(), AccountID: asset.CWIPAccountID, Debit: zero, Credit: asset.CurrentBookValue},
+		}}
+	if err := entry.Validate(); err != nil {
+		return posting.JournalEntry{}, err
+	}
+	updated := cloneFixedAsset(asset)
+	updated.IsCWIP = false
+	updated.CWIPAccountID = uuid.Nil
+	updated.AppliedEntryIDs = append(append([]uuid.UUID(nil), asset.AppliedEntryIDs...), entry.ID)
+	mutation, err := fixedAssetPostingMutation(asset, updated)
+	if err != nil {
+		return posting.JournalEntry{}, err
+	}
+	return postSubledgerEntry(ctx, poster, entry, opts, mutation)
 }
 
 func (l *FixedAssetLedger) ConfirmCWIPCapitalizationContext(
@@ -1278,109 +1355,208 @@ func (l *FixedAssetLedger) ConfirmDisposalContext(
 
 func (l *FixedAssetLedger) DisposeAssetAtomic(
 	ctx context.Context,
-	engine *posting.Engine,
+	poster SubledgerPostingService,
 	assetID uuid.UUID,
 	disposalDate time.Time,
 	proceeds financialtypes.Money,
 	journalID uuid.UUID,
 	posterID string,
+	idempotencyKey ...string,
 ) (posting.JournalEntry, error) {
-	entry, err := l.DisposeAssetContext(ctx, assetID, disposalDate, proceeds, journalID)
+	if ctx == nil || l.companyID == uuid.Nil || assetID == uuid.Nil || journalID == uuid.Nil {
+		return posting.JournalEntry{}, ErrInvalidAsset
+	}
+	key := stableSubledgerKey("fixed-asset-disposal", assetID, disposalDate)
+	if len(idempotencyKey) > 0 && strings.TrimSpace(idempotencyKey[0]) != "" {
+		key = idempotencyKey[0]
+	}
+	intent, err := json.Marshal(struct {
+		CompanyID, AssetID, JournalID, Proceeds, Currency string
+		Date                                              time.Time
+	}{
+		l.companyID.String(), assetID.String(), journalID.String(), proceeds.Amount().String(), proceeds.Currency(), disposalDate.UTC()})
 	if err != nil {
 		return posting.JournalEntry{}, err
 	}
-	expected, err := l.repo.GetFixedAsset(ctx, l.companyID, assetID)
-	if err != nil {
-		return entry, err
+	opts := subledgerPostOptions(posterID, key, "fixed asset disposal", intent)
+	if replay, found, lookupErr := lookupSubledgerReplay(ctx, poster, l.companyID, opts); lookupErr != nil || found {
+		return replay, lookupErr
 	}
-	updated := expected
+	asset, err := l.repo.GetFixedAsset(ctx, l.companyID, assetID)
+	if err != nil {
+		return posting.JournalEntry{}, err
+	}
+	if asset.DisposedAt != nil || asset.PendingOperation != "" || proceeds.Currency() != asset.HistoricalCost.Currency() || proceeds.IsNegative() {
+		return posting.JournalEntry{}, ErrInvalidAsset
+	}
+	lines, err := disposalLines(asset, proceeds)
+	if err != nil {
+		return posting.JournalEntry{}, err
+	}
+	entry := posting.JournalEntry{CompanyID: asset.CompanyID, ID: uuid.New(), JournalID: journalID,
+		EntryDate: disposalDate, Date: disposalDate, Status: posting.EntryDraft,
+		DocumentReference: disposalReference(asset.ID, disposalDate), CreatedAt: time.Now().UTC(), Lines: lines}
+	if err := entry.Validate(); err != nil {
+		return posting.JournalEntry{}, err
+	}
+	updated := cloneFixedAsset(asset)
 	disposedAt := disposalDate.UTC()
 	updated.DisposedAt = &disposedAt
-	finishFixedAssetOperation(&updated, entry.ID)
-	if err := postFixedAssetOperation(ctx, engine, &entry, expected, updated, posterID); err != nil {
-		return entry, err
+	updated.AppliedEntryIDs = append(append([]uuid.UUID(nil), asset.AppliedEntryIDs...), entry.ID)
+	mutation, err := fixedAssetPostingMutation(asset, updated)
+	if err != nil {
+		return posting.JournalEntry{}, err
 	}
-	return entry, nil
+	return postSubledgerEntry(ctx, poster, entry, opts, mutation)
 }
 
 func (l *FixedAssetLedger) ImpairAssetAtomic(
 	ctx context.Context,
-	engine *posting.Engine,
+	poster SubledgerPostingService,
 	assetID uuid.UUID,
 	loss financialtypes.Money,
 	journalID uuid.UUID,
 	asOf time.Time,
 	posterID string,
+	idempotencyKey ...string,
 ) (posting.JournalEntry, error) {
-	entry, err := l.ImpairAssetContext(ctx, assetID, loss, journalID, asOf)
-	if err != nil {
-		return posting.JournalEntry{}, err
-	}
-	expected, err := l.repo.GetFixedAsset(ctx, l.companyID, assetID)
-	if err != nil {
-		return entry, err
-	}
-	updated := expected
-	updated.CurrentBookValue, err = expected.CurrentBookValue.Subtract(loss)
-	if err != nil {
-		return entry, err
-	}
-	if updated.AccumulatedImpairment.Currency() == "" {
-		updated.AccumulatedImpairment, err = financialtypes.Zero(loss.Currency())
-		if err != nil {
-			return entry, err
-		}
-	}
-	updated.AccumulatedImpairment, err = updated.AccumulatedImpairment.Add(loss)
-	if err != nil {
-		return entry, err
-	}
-	finishFixedAssetOperation(&updated, entry.ID)
-	if err := postFixedAssetOperation(ctx, engine, &entry, expected, updated, posterID); err != nil {
-		return entry, err
-	}
-	return entry, nil
+	return l.impairAssetAtomic(ctx, poster, assetID, loss, nil, journalID, asOf, posterID, idempotencyKey...)
 }
 
 func (l *FixedAssetLedger) PostImpairmentAtomic(
 	ctx context.Context,
-	engine *posting.Engine,
+	poster SubledgerPostingService,
 	assetID uuid.UUID,
 	recoverableAmount financialtypes.Money,
 	journalID uuid.UUID,
 	asOf time.Time,
 	posterID string,
+	idempotencyKey ...string,
 ) (posting.JournalEntry, error) {
+	return l.impairAssetAtomic(ctx, poster, assetID, financialtypes.Money{}, &recoverableAmount, journalID, asOf, posterID, idempotencyKey...)
+}
+
+func (l *FixedAssetLedger) impairAssetAtomic(ctx context.Context, poster SubledgerPostingService, assetID uuid.UUID, loss financialtypes.Money, recoverable *financialtypes.Money, journalID uuid.UUID, asOf time.Time, posterID string, idempotencyKey ...string) (posting.JournalEntry, error) {
+	if ctx == nil || l.companyID == uuid.Nil || assetID == uuid.Nil || journalID == uuid.Nil {
+		return posting.JournalEntry{}, ErrInvalidAsset
+	}
+	operation := "fixed-asset-impairment"
+	intent, err := json.Marshal(struct {
+		CompanyID, AssetID, JournalID, Amount, Currency string
+		Recoverable                                     bool
+		Date                                            time.Time
+	}{
+		l.companyID.String(), assetID.String(), journalID.String(), loss.Amount().String(), loss.Currency(), recoverable != nil, asOf.UTC()})
+	if recoverable != nil {
+		intent, err = json.Marshal(struct {
+			CompanyID, AssetID, JournalID, Amount, Currency string
+			Recoverable                                     bool
+			Date                                            time.Time
+		}{
+			l.companyID.String(), assetID.String(), journalID.String(), recoverable.Amount().String(), recoverable.Currency(), true, asOf.UTC()})
+	}
+	if err != nil {
+		return posting.JournalEntry{}, err
+	}
+	key := stableSubledgerKey(operation, assetID, asOf)
+	if len(idempotencyKey) > 0 && strings.TrimSpace(idempotencyKey[0]) != "" {
+		key = idempotencyKey[0]
+	}
+	opts := subledgerPostOptions(posterID, key, operation, intent)
+	if replay, found, lookupErr := lookupSubledgerReplay(ctx, poster, l.companyID, opts); lookupErr != nil || found {
+		return replay, lookupErr
+	}
 	asset, err := l.repo.GetFixedAsset(ctx, l.companyID, assetID)
 	if err != nil {
 		return posting.JournalEntry{}, err
 	}
-	if asset.DisposedAt != nil || recoverableAmount.Currency() != asset.CurrentBookValue.Currency() ||
-		recoverableAmount.IsNegative() || recoverableAmount.GreaterThan(asset.CurrentBookValue) {
+	if asset.DisposedAt != nil || asset.PendingOperation != "" {
 		return posting.JournalEntry{}, ErrInvalidAsset
 	}
-	loss, err := asset.CurrentBookValue.Subtract(recoverableAmount)
+	if recoverable != nil {
+		if recoverable.Currency() != asset.CurrentBookValue.Currency() || recoverable.IsNegative() || recoverable.GreaterThan(asset.CurrentBookValue) {
+			return posting.JournalEntry{}, ErrInvalidAsset
+		}
+		loss, err = asset.CurrentBookValue.Subtract(*recoverable)
+		if err != nil {
+			return posting.JournalEntry{}, err
+		}
+		if loss.Amount().IsZero() {
+			return posting.JournalEntry{}, ErrInvalidAsset
+		}
+	} else if loss.Currency() != asset.CurrentBookValue.Currency() || loss.IsNegative() || loss.Amount().IsZero() || loss.GreaterThan(asset.CurrentBookValue) {
+		return posting.JournalEntry{}, ErrInvalidAsset
+	}
+	return postImpairmentMutation(ctx, poster, asset, loss, journalID, asOf, opts)
+}
+
+func postImpairmentMutation(ctx context.Context, poster SubledgerPostingService, asset FixedAsset, loss financialtypes.Money, journalID uuid.UUID, asOf time.Time, opts kernelposting.PostOptions) (posting.JournalEntry, error) {
+	expenseAccount := asset.ImpairmentAccountID
+	if expenseAccount == uuid.Nil {
+		expenseAccount = asset.ExpenseAccountID
+	}
+	accumulatedAccount := asset.AccumulatedAccountID
+	if asset.AccumulatedImpairmentAccountID != uuid.Nil {
+		accumulatedAccount = asset.AccumulatedImpairmentAccountID
+	}
+	if accumulatedAccount == uuid.Nil {
+		accumulatedAccount = asset.AssetAccountID
+	}
+	if expenseAccount == uuid.Nil || accumulatedAccount == uuid.Nil {
+		return posting.JournalEntry{}, ErrInvalidAsset
+	}
+	zero, err := financialtypes.Zero(loss.Currency())
 	if err != nil {
 		return posting.JournalEntry{}, err
 	}
-	if loss.Amount().IsZero() {
-		return posting.JournalEntry{}, ErrInvalidAsset
+	entry := posting.JournalEntry{CompanyID: asset.CompanyID, ID: uuid.New(), JournalID: journalID, EntryDate: asOf, Date: asOf,
+		Status: posting.EntryDraft, DocumentReference: impairmentReference(asset.ID, asOf), CreatedAt: time.Now().UTC(),
+		Lines: []posting.JournalEntryLine{{CompanyID: asset.CompanyID, ID: uuid.New(), AccountID: expenseAccount, Debit: loss, Credit: zero},
+			{CompanyID: asset.CompanyID, ID: uuid.New(), AccountID: accumulatedAccount, Debit: zero, Credit: loss}}}
+	if err := entry.Validate(); err != nil {
+		return posting.JournalEntry{}, err
 	}
-	return l.ImpairAssetAtomic(ctx, engine, assetID, loss, journalID, asOf, posterID)
+	updated := cloneFixedAsset(asset)
+	updated.CurrentBookValue, err = updated.CurrentBookValue.Subtract(loss)
+	if err != nil {
+		return posting.JournalEntry{}, err
+	}
+	if updated.AccumulatedImpairment.Currency() == "" {
+		updated.AccumulatedImpairment = zero
+	}
+	updated.AccumulatedImpairment, err = updated.AccumulatedImpairment.Add(loss)
+	if err != nil {
+		return posting.JournalEntry{}, err
+	}
+	updated.AppliedEntryIDs = append(append([]uuid.UUID(nil), asset.AppliedEntryIDs...), entry.ID)
+	mutation, err := fixedAssetPostingMutation(asset, updated)
+	if err != nil {
+		return posting.JournalEntry{}, err
+	}
+	return postSubledgerEntry(ctx, poster, entry, opts, mutation)
 }
 
 func postFixedAssetOperation(
 	ctx context.Context,
-	engine *posting.Engine,
+	poster SubledgerPostingService,
 	entry *posting.JournalEntry,
 	expected, updated FixedAsset,
 	posterID string,
 ) error {
-	if engine == nil {
-		return posting.ErrInvalidEntry
+	intent, err := json.Marshal(struct{ CompanyID, AssetID, Reference string }{expected.CompanyID.String(), expected.ID.String(), entry.DocumentReference})
+	if err != nil {
+		return err
 	}
-	attachment := &fixedAssetOperationAttachment{Expected: expected, Updated: updated, Entry: *entry}
-	return engine.PostEntryWithAttachmentContext(ctx, entry, posterID, attachment)
+	opts := subledgerPostOptions(posterID, "fixed-asset-operation:"+entry.DocumentReference, "fixed asset operation", intent)
+	mutation, err := fixedAssetPostingMutation(expected, updated)
+	if err != nil {
+		return err
+	}
+	posted, err := postSubledgerEntry(ctx, poster, *entry, opts, mutation)
+	if err == nil {
+		*entry = posted
+	}
+	return err
 }
 
 func finishFixedAssetOperation(asset *FixedAsset, entryID uuid.UUID) {

@@ -2,11 +2,13 @@ package posting
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/osmai4603-collab/accountant_engine/internal/kernel/journal"
 	"github.com/osmai4603-collab/accountant_engine/internal/kernel/masterdata"
 	"github.com/osmai4603-collab/accountant_engine/internal/kernel/policy"
@@ -24,13 +26,67 @@ var (
 	ErrPostingExecutorRequired    = errors.New("posting executor is required")
 	ErrRoundingPolicyRequired     = errors.New("rounding differences are not allowed by currency policy")
 	ErrIdempotencyKeyRequired     = errors.New("idempotency key is required")
+	ErrInvalidAtomicMutation      = errors.New("invalid atomic posting mutation")
 )
+
+type AtomicPostingMutationKind string
+
+const (
+	AtomicMutationOpenLineCreate   AtomicPostingMutationKind = "open_line_create"
+	AtomicMutationOpenLineWriteOff AtomicPostingMutationKind = "open_line_writeoff"
+	AtomicMutationFixedAssetUpdate AtomicPostingMutationKind = "fixed_asset_update"
+)
+
+// AtomicPostingMutation is a typed, adapter-neutral state change that must be
+// committed with its journal entry. Payloads contain the serialized row state;
+// they never carry SQL or executable callbacks.
+type AtomicPostingMutation struct {
+	Kind             AtomicPostingMutationKind
+	CompanyID        types.CompanyID
+	RecordID         uuid.UUID
+	ControlAccountID types.AccountID
+	PartnerID        *types.PartnerID
+	ExpectedData     json.RawMessage
+	UpdatedData      json.RawMessage
+}
+
+func (m AtomicPostingMutation) Validate() error {
+	if m.CompanyID == (types.CompanyID{}) || m.RecordID == uuid.Nil || !json.Valid(m.UpdatedData) {
+		return ErrInvalidAtomicMutation
+	}
+	switch m.Kind {
+	case AtomicMutationOpenLineCreate:
+		var row struct {
+			ID               uuid.UUID  `json:"ID"`
+			CompanyID        uuid.UUID  `json:"CompanyID"`
+			PartnerID        *uuid.UUID `json:"PartnerID"`
+			ControlAccountID uuid.UUID  `json:"ControlAccountID"`
+			Kind             string     `json:"Kind"`
+		}
+		if len(m.ExpectedData) != 0 || m.ControlAccountID == (types.AccountID{}) || m.PartnerID == nil || *m.PartnerID == (types.PartnerID{}) ||
+			json.Unmarshal(m.UpdatedData, &row) != nil || row.ID != m.RecordID || row.CompanyID != uuid.UUID(m.CompanyID) ||
+			row.PartnerID == nil || *row.PartnerID != uuid.UUID(*m.PartnerID) || row.ControlAccountID != uuid.UUID(m.ControlAccountID) || row.Kind == "" {
+			return ErrInvalidAtomicMutation
+		}
+	case AtomicMutationOpenLineWriteOff, AtomicMutationFixedAssetUpdate:
+		if !json.Valid(m.ExpectedData) {
+			return ErrInvalidAtomicMutation
+		}
+	default:
+		return ErrInvalidAtomicMutation
+	}
+	return nil
+}
 
 type PostOptions struct {
 	ActorID        string
 	Reason         string
 	CorrelationID  string
 	IdempotencyKey string
+	// CallerPayload carries stable, domain-owned request identity when the
+	// persisted posting is derived from mutable subledger state.
+	CallerPayload json.RawMessage
+	Mutation      *AtomicPostingMutation
 	// Scope and RequestFingerprint are kernel-stamped immediately before the
 	// executor call. Caller-supplied values are overwritten; executors must
 	// treat them as the authoritative idempotency contract (RULE-KERNEL-027).
@@ -143,6 +199,14 @@ func (p *PostingPipeline) PostEntry(ctx context.Context, entry journal.JournalEn
 	}
 	if strings.TrimSpace(opts.IdempotencyKey) == "" {
 		return journal.JournalEntry{}, ErrIdempotencyKeyRequired
+	}
+	if opts.Mutation != nil {
+		if entry.ReversalOfID != nil || opts.Mutation.Validate() != nil || opts.Mutation.CompanyID != entry.CompanyID {
+			return journal.JournalEntry{}, ErrInvalidAtomicMutation
+		}
+	}
+	if len(opts.CallerPayload) != 0 && !json.Valid(opts.CallerPayload) {
+		return journal.JournalEntry{}, ErrInvalidAtomicMutation
 	}
 	opts.IdempotencyKey = strings.TrimSpace(opts.IdempotencyKey)
 	if err := EnsureImmutable(entry.Status); err != nil {
@@ -266,7 +330,21 @@ func (p *PostingPipeline) PostEntry(ctx context.Context, entry journal.JournalEn
 			return journal.JournalEntry{}, err
 		}
 	}
-	if err := policy.CheckAccountEligibility(ctx, &entry, accounts); err != nil {
+	allowedControlAccounts := make(map[types.AccountID]struct{})
+	if opts.Mutation != nil && opts.Mutation.Kind == AtomicMutationOpenLineCreate {
+		matched := false
+		for _, line := range entry.Lines {
+			if line.AccountID == opts.Mutation.ControlAccountID {
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			return journal.JournalEntry{}, ErrInvalidAtomicMutation
+		}
+		allowedControlAccounts[opts.Mutation.ControlAccountID] = struct{}{}
+	}
+	if err := policy.CheckAccountEligibilityWithControlAccounts(ctx, &entry, accounts, allowedControlAccounts); err != nil {
 		return journal.JournalEntry{}, err
 	}
 	now := p.clock.Now().UTC()

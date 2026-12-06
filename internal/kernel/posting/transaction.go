@@ -3,6 +3,7 @@ package posting
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
@@ -162,6 +163,21 @@ func FingerprintRequest(entry journal.JournalEntry, opts PostOptions, scope Idem
 	field(&canonical, "entry.reversal_of=%s|", fingerprintIDPtr(entry.ReversalOfID))
 	field(&canonical, "entry.reversed_by=%s|", fingerprintIDPtr(entry.ReversedByID))
 	field(&canonical, "entry.reversal_reason=%s|", entry.ReversalReason)
+	field(&canonical, "caller_payload=%s|", fingerprintBytes(opts.CallerPayload))
+	if opts.Mutation != nil {
+		if err := opts.Mutation.Validate(); err != nil || opts.Mutation.CompanyID != entry.CompanyID {
+			return "", ErrInvalidAtomicMutation
+		}
+		field(&canonical, "mutation.kind=%s|", opts.Mutation.Kind)
+		field(&canonical, "mutation.company=%s|", opts.Mutation.CompanyID.String())
+		field(&canonical, "mutation.record=%s|", opts.Mutation.RecordID.String())
+		field(&canonical, "mutation.control_account=%s|", opts.Mutation.ControlAccountID.String())
+		field(&canonical, "mutation.partner=%s|", fingerprintIDPtr(opts.Mutation.PartnerID))
+		field(&canonical, "mutation.expected=%s|", fingerprintBytes(opts.Mutation.ExpectedData))
+		field(&canonical, "mutation.updated=%s|", fingerprintBytes(opts.Mutation.UpdatedData))
+	} else {
+		field(&canonical, "mutation=none|")
+	}
 
 	lines := append([]journal.EntryLine(nil), entry.Lines...)
 	sort.SliceStable(lines, func(i, j int) bool {
@@ -202,6 +218,12 @@ func FingerprintCallerPayload(entry journal.JournalEntry, opts PostOptions, scop
 	}
 	if err := validateCanonicalEntryFields(entry, opts, scope); err != nil {
 		return "", err
+	}
+	if len(opts.CallerPayload) != 0 {
+		if !json.Valid(opts.CallerPayload) {
+			return "", ErrInvalidAtomicMutation
+		}
+		return FingerprintCallerIntent(scope, opts.ActorID, opts.CallerPayload), nil
 	}
 	var canonical strings.Builder
 	canonical.WriteString("posting-caller-payload-v1|")
@@ -248,6 +270,24 @@ func FingerprintCallerPayload(entry journal.JournalEntry, opts PostOptions, scop
 	}
 	digest := sha256.Sum256([]byte(canonical.String()))
 	return "sha256:" + fmt.Sprintf("%x", digest[:]), nil
+}
+
+// FingerprintCallerIntent hashes stable caller-owned inputs for an operation
+// whose accounting entry is reconstructed from mutable subledger state.
+func FingerprintCallerIntent(scope IdempotencyScope, actorID string, payload []byte) string {
+	var canonical strings.Builder
+	canonical.WriteString("posting-caller-intent-v1|")
+	field(&canonical, "company=%s|", scope.CompanyID.String())
+	field(&canonical, "operation=%s|", scope.Operation)
+	field(&canonical, "actor=%s|", strings.TrimSpace(actorID))
+	field(&canonical, "payload=%s|", fingerprintBytes(payload))
+	digest := sha256.Sum256([]byte(canonical.String()))
+	return "sha256:" + fmt.Sprintf("%x", digest[:])
+}
+
+func fingerprintBytes(value []byte) string {
+	digest := sha256.Sum256(value)
+	return fmt.Sprintf("sha256:%x", digest[:])
 }
 
 func field(builder *strings.Builder, format string, args ...any) {

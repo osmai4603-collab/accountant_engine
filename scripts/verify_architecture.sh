@@ -53,6 +53,11 @@ scan_imports() {
   fi
 }
 
+legacy_posting_pattern='PostEntryWithAttachmentContext[[:space:]]*\(|PostEntryWithOpenLineContext[[:space:]]*\(|\*[[:alnum:]_]*posting\.Engine'
+legacy_posting_hits() {
+  grep -RInE --include='*.go' --exclude='*_test.go' --exclude-dir=postingcompat "$legacy_posting_pattern" "$1" 2>/dev/null || true
+}
+
 echo "Architecture verification (module: ${module_path})"
 echo "-------------------------------------------------------------"
 
@@ -103,6 +108,33 @@ scan_imports "R3d: internal/kernel/* free of database/sql and pgx" "$sql_pattern
 
 internal_pattern="$(import_pattern "${module_path}/internal(/[^\"]*)?")"
 scan_imports "R3e: storage/* free of internal/* imports" "$internal_pattern" storage/
+
+# Rule 3f: production subledgers must not call the legacy posting Engine.
+legacy_hits="$(legacy_posting_hits internal/)$(legacy_posting_hits pkg/)"
+if [[ -n "$legacy_hits" ]]; then
+  report_failure "R3f: production posting goes through the Kernel Pipeline" "$legacy_hits"
+else
+  report_pass "R3f: production posting goes through the Kernel Pipeline"
+fi
+
+# Guard fixtures prove the scanner rejects a legacy call and accepts a clean
+# caller. They live in a temporary directory and never enter the Go package graph.
+guard_fixture="$(mktemp -d)"
+trap 'rm -rf "$guard_fixture"' EXIT
+mkdir -p "$guard_fixture/negative" "$guard_fixture/positive"
+cat > "$guard_fixture/negative/legacy.go" <<'EOF'
+package fixture
+func post(engine *Engine) { engine.PostEntryWithAttachmentContext(ctx, entry, "actor") }
+EOF
+cat > "$guard_fixture/positive/kernel.go" <<'EOF'
+package fixture
+func post(poster SubledgerPostingService) { poster.PostSubledgerEntry(ctx, entry, opts) }
+EOF
+if [[ -n "$(legacy_posting_hits "$guard_fixture/negative")" && -z "$(legacy_posting_hits "$guard_fixture/positive")" ]]; then
+  report_pass "R3g: legacy posting guard fixtures"
+else
+  report_failure "R3g: legacy posting guard fixtures" "scanner did not distinguish the negative and positive fixtures"
+fi
 
 # Rule 4: pruned components must stay pruned.
 forbidden_dirs="$(find . -type d \( -name cmd -o -name proto \) -print 2>/dev/null || true)"

@@ -38,14 +38,14 @@ var _ publicapplication.DeterministicDraftCreator = (*applicationService)(nil)
 
 ### 7.3 `executePosting` و`executeReversalPosting` (`application.go:176`)
 
-1. `ports.Sequences.NextSequence(ctx, companyID, journalID)` → تحديد `SequenceNumber`، و`EntryNumber` إن كان فارغاً.
+1. للترحيل الاعتيادي بلا attachment، `ports.Sequences.NextSequence(ctx, companyID, journalID)` يحدد `SequenceNumber` و`EntryNumber` قبل الالتزام.
 2. بناء `storage.PostingCommit`:
    - `Operation: storage.OperationPost` أو `storage.OperationReverse`.
    - `OriginalEntryID` يُرسل فقط في حالة العكس.
    - `ActorID` / `Reason` / `CorrelationID` من `PostOptions`.
    - `Idempotency` من `commitIdempotency`: ينسخ نطاق النواة الخاتم والبصمة المستقرة لمساري `post`/`reverse`؛ التلميح المحقَّق `revaluation` يُحفظ كما هو ولا يُعاد تعيينه إلى `post`. لا يوجد use-case عام لإعادة التقييم في SDK (المرحلة 11، `G-024`، ADR P11-01).
-3. `ports.Posting.CommitPosting(ctx, commit)` — الذرية مسؤولية المحوّل.
-4. إلحاق سجل تدقيق عبر `ports.Audit.AppendAudit` إن وُجد. بعد المرحلة 11 يُلحق Adapter سجل التدقيق **ذرياً في نفس معاملة القيد** (`UnitOfWork`)؛ إلحاق SDK منفصل أُزيل لمنع دليل غير متوازن.
+3. إذا احتوى `PostOptions.Mutation` أمراً typed، يتجاوز SDK تخصيص sequence السابق ويرسل القيد والأمر إلى `AtomicPostingMutationWriter.CommitPostingWithMutations`. يخصص Adapter التسلسل ويكتب القيد والمرفق وIdempotency والتدقيق على وحدة المعاملة نفسها. يفشل المسار مغلقاً عند غياب capability. إذا لم يوجد mutation، يستخدم `ports.Posting.CommitPosting(ctx, commit)`.
+4. يكتب Adapter سجل التدقيق **ذرياً في معاملة القيد**؛ إلحاق SDK منفصل أُزيل لمنع دليل غير متوازن.
 
 ### 7.4 `ensurePolicies` (`application.go:260`)
 

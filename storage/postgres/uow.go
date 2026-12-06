@@ -2,12 +2,14 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/osmai4603-collab/accountant_engine/pkg/api/v1/journal"
 	"github.com/osmai4603-collab/accountant_engine/pkg/api/v1/ledger"
 	"github.com/osmai4603-collab/accountant_engine/pkg/api/v1/types"
@@ -176,8 +178,26 @@ func (u *postgresUnitOfWork) acquireOrderedAdvisoryLocks(ctx context.Context, ta
 // transaction before any sequence, idempotency, entry or audit write. The
 // kernel only supplies the order; this adapter performs the actual locking.
 func (u *postgresUnitOfWork) CommitPosting(ctx context.Context, commit storage.PostingCommit) (journal.JournalEntry, error) {
+	return u.CommitPostingWithMutations(ctx, commit, nil)
+}
+
+// CommitPostingWithMutations commits the journal fact and typed subledger
+// mutations through the active PostgreSQL transaction.
+func (u *postgresUnitOfWork) CommitPostingWithMutations(
+	ctx context.Context,
+	commit storage.PostingCommit,
+	mutations []storage.PostingMutation,
+) (journal.JournalEntry, error) {
 	if err := storage.ValidateIdempotencyScope(commit.Entry.CompanyID, commit.Operation, commit.Idempotency); err != nil {
 		return journal.JournalEntry{}, err
+	}
+	if len(mutations) > 0 && commit.Operation != storage.OperationPost {
+		return journal.JournalEntry{}, storage.ErrScopeViolation
+	}
+	for _, mutation := range mutations {
+		if err := mutation.Validate(); err != nil || mutation.CompanyID != commit.Entry.CompanyID {
+			return journal.JournalEntry{}, storage.ErrScopeViolation
+		}
 	}
 	var result journal.JournalEntry
 	targets := storage.PostingLockTargets(commit)
@@ -196,13 +216,13 @@ func (u *postgresUnitOfWork) CommitPosting(ctx context.Context, commit storage.P
 	}
 	err := storage.WithOrderedLocks(ctx, targets, acquire, func() error {
 		var err error
-		result, err = u.commitPostingLocked(ctx, commit)
+		result, err = u.commitPostingLocked(ctx, commit, mutations)
 		return err
 	})
 	return result, err
 }
 
-func (u *postgresUnitOfWork) commitPostingLocked(ctx context.Context, commit storage.PostingCommit) (journal.JournalEntry, error) {
+func (u *postgresUnitOfWork) commitPostingLocked(ctx context.Context, commit storage.PostingCommit, mutations []storage.PostingMutation) (journal.JournalEntry, error) {
 	entry := commit.Entry
 	if entry.ID == (types.JournalEntryID{}) || entry.CompanyID == (types.CompanyID{}) {
 		return journal.JournalEntry{}, ErrInvalidEntry
@@ -213,14 +233,6 @@ func (u *postgresUnitOfWork) commitPostingLocked(ctx context.Context, commit sto
 	if commit.Reason != "" {
 		entry.ReversalReason = commit.Reason
 	}
-	if entry.SequenceNumber == 0 {
-		seq, err := u.NextSequence(ctx, entry.CompanyID, entry.JournalID)
-		if err != nil {
-			return journal.JournalEntry{}, err
-		}
-		entry.SequenceNumber = seq
-	}
-
 	var idempotency storage.IdempotencyRecord
 	if commit.Idempotency != nil {
 		if err := commit.Idempotency.Validate(); err != nil {
@@ -251,6 +263,18 @@ func (u *postgresUnitOfWork) commitPostingLocked(ctx context.Context, commit sto
 			return journal.JournalEntry{}, fmt.Errorf("%w: idempotency key is %s", storage.ErrIdempotencyPayloadConflict, existing.Status)
 		}
 	}
+	// Sequence allocation belongs to this transaction and occurs only after an
+	// idempotency replay has been ruled out, so retries do not consume numbers.
+	if entry.SequenceNumber == 0 {
+		seq, err := u.NextSequence(ctx, entry.CompanyID, entry.JournalID)
+		if err != nil {
+			return journal.JournalEntry{}, err
+		}
+		entry.SequenceNumber = seq
+	}
+	if entry.EntryNumber == "" {
+		entry.EntryNumber = fmt.Sprintf("%d", entry.SequenceNumber)
+	}
 
 	var committed journal.JournalEntry
 	var err error
@@ -276,6 +300,60 @@ func (u *postgresUnitOfWork) commitPostingLocked(ctx context.Context, commit sto
 	}
 	if err != nil {
 		return journal.JournalEntry{}, translateTransactionError(err)
+	}
+	if len(mutations) > 0 {
+		if err := storage.InjectFault(ctx, storage.FaultBeforePostingMutation); err != nil {
+			return journal.JournalEntry{}, err
+		}
+		for _, mutation := range mutations {
+			var result pgconn.CommandTag
+			var updateErr error
+			switch mutation.Kind {
+			case storage.PostingMutationOpenLineCreate:
+				var row struct {
+					ID        uuid.UUID  `json:"ID"`
+					CompanyID uuid.UUID  `json:"CompanyID"`
+					PartnerID *uuid.UUID `json:"PartnerID"`
+					Kind      string     `json:"Kind"`
+				}
+				if err := json.Unmarshal(mutation.UpdatedData, &row); err != nil || row.ID != mutation.RecordID ||
+					row.CompanyID != uuid.UUID(mutation.CompanyID) || row.Kind == "" {
+					return journal.JournalEntry{}, storage.ErrScopeViolation
+				}
+				result, updateErr = u.tx.Exec(ctx, `INSERT INTO subledger_open_lines(id, company_id, partner_id, kind, line_data)
+					VALUES ($1,$2,$3,$4,$5::jsonb)`, row.ID, row.CompanyID, row.PartnerID, row.Kind, string(mutation.UpdatedData))
+			case storage.PostingMutationOpenLineWriteOff:
+				var row struct {
+					ID        uuid.UUID `json:"ID"`
+					CompanyID uuid.UUID `json:"CompanyID"`
+				}
+				if err := json.Unmarshal(mutation.UpdatedData, &row); err != nil || row.ID != mutation.RecordID || row.CompanyID != uuid.UUID(mutation.CompanyID) {
+					return journal.JournalEntry{}, storage.ErrScopeViolation
+				}
+				result, updateErr = u.tx.Exec(ctx, `UPDATE subledger_open_lines SET line_data=$4::jsonb
+					WHERE company_id=$1 AND id=$2 AND line_data=$3::jsonb`,
+					uuid.UUID(mutation.CompanyID), mutation.RecordID, string(mutation.ExpectedData), string(mutation.UpdatedData))
+			case storage.PostingMutationFixedAssetUpdate:
+				var row struct {
+					ID        uuid.UUID `json:"ID"`
+					CompanyID uuid.UUID `json:"CompanyID"`
+				}
+				if err := json.Unmarshal(mutation.UpdatedData, &row); err != nil || row.ID != mutation.RecordID || row.CompanyID != uuid.UUID(mutation.CompanyID) {
+					return journal.JournalEntry{}, storage.ErrScopeViolation
+				}
+				result, updateErr = u.tx.Exec(ctx, `UPDATE fixed_assets SET asset_data=$4::jsonb
+					WHERE company_id=$1 AND id=$2 AND asset_data=$3::jsonb`,
+					uuid.UUID(mutation.CompanyID), mutation.RecordID, string(mutation.ExpectedData), string(mutation.UpdatedData))
+			default:
+				return journal.JournalEntry{}, storage.ErrScopeViolation
+			}
+			if updateErr != nil {
+				return journal.JournalEntry{}, translateTransactionError(updateErr)
+			}
+			if result.RowsAffected() != 1 {
+				return journal.JournalEntry{}, storage.ErrConcurrentModification
+			}
+		}
 	}
 
 	if err := storage.InjectFault(ctx, storage.FaultBeforeAudit); err != nil {

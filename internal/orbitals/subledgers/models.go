@@ -182,6 +182,7 @@ type BankFeeParams struct {
 type WriteOffParams struct {
 	JournalID           uuid.UUID
 	AdjustmentAccountID uuid.UUID
+	IdempotencyKey      string
 	Date                time.Time
 	Description         string
 }

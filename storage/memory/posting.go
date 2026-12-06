@@ -2,10 +2,12 @@ package memory
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
 	publicgovernance "github.com/osmai4603-collab/accountant_engine/pkg/api/v1/governance"
 	"github.com/osmai4603-collab/accountant_engine/pkg/api/v1/journal"
 	"github.com/osmai4603-collab/accountant_engine/pkg/api/v1/types"
@@ -122,6 +124,9 @@ func (d *Driver) NextSequence(ctx context.Context, companyID types.CompanyID, jo
 type postingSnapshot struct {
 	entries             map[types.CompanyID]map[types.JournalEntryID]journal.JournalEntry
 	balances            map[accountBalanceKey]decimal.Decimal
+	journalSequences    map[string]int64
+	subledgerOpenLines  map[subledgerOpenLineKey]json.RawMessage
+	fixedAssets         map[subledgerOpenLineKey]json.RawMessage
 	auditRecords        []storage.AuditRecord
 	auditLastHash       string
 	governanceAuditLogs map[ledgerStateKey][]publicgovernance.AuditLog
@@ -131,6 +136,9 @@ func (d *Driver) snapshotPostingState() postingSnapshot {
 	snapshot := postingSnapshot{
 		entries:             make(map[types.CompanyID]map[types.JournalEntryID]journal.JournalEntry, len(d.entries)),
 		balances:            make(map[accountBalanceKey]decimal.Decimal, len(d.balances)),
+		journalSequences:    make(map[string]int64, len(d.journalSequences)),
+		subledgerOpenLines:  make(map[subledgerOpenLineKey]json.RawMessage, len(d.subledgerOpenLines)),
+		fixedAssets:         make(map[subledgerOpenLineKey]json.RawMessage, len(d.fixedAssets)),
 		auditRecords:        append([]storage.AuditRecord(nil), d.auditRecords...),
 		auditLastHash:       d.auditLastHash,
 		governanceAuditLogs: make(map[ledgerStateKey][]publicgovernance.AuditLog, len(d.governanceAuditLogs)),
@@ -152,12 +160,24 @@ func (d *Driver) snapshotPostingState() postingSnapshot {
 	for key, balance := range d.balances {
 		snapshot.balances[key] = balance
 	}
+	for key, sequence := range d.journalSequences {
+		snapshot.journalSequences[key] = sequence
+	}
+	for key, line := range d.subledgerOpenLines {
+		snapshot.subledgerOpenLines[key] = append(json.RawMessage(nil), line...)
+	}
+	for key, asset := range d.fixedAssets {
+		snapshot.fixedAssets[key] = append(json.RawMessage(nil), asset...)
+	}
 	return snapshot
 }
 
 func (d *Driver) restorePostingState(snapshot postingSnapshot) {
 	d.entries = snapshot.entries
 	d.balances = snapshot.balances
+	d.journalSequences = snapshot.journalSequences
+	d.subledgerOpenLines = snapshot.subledgerOpenLines
+	d.fixedAssets = snapshot.fixedAssets
 	d.auditRecords = snapshot.auditRecords
 	d.auditLastHash = snapshot.auditLastHash
 	d.governanceAuditLogs = snapshot.governanceAuditLogs
@@ -207,8 +227,26 @@ func (d *Driver) acquireNamedLock(ctx context.Context, target storage.LockTarget
 // canonical, company-scoped lock acquisition before that unit; the kernel only
 // orders the keys and never acquires a lock itself.
 func (d *Driver) CommitPosting(ctx context.Context, commit storage.PostingCommit) (journal.JournalEntry, error) {
+	return d.CommitPostingWithMutations(ctx, commit, nil)
+}
+
+// CommitPostingWithMutations commits a journal entry and typed subledger
+// changes as one locked, rollback-capable in-memory operation.
+func (d *Driver) CommitPostingWithMutations(
+	ctx context.Context,
+	commit storage.PostingCommit,
+	mutations []storage.PostingMutation,
+) (journal.JournalEntry, error) {
 	if err := ctx.Err(); err != nil {
 		return journal.JournalEntry{}, err
+	}
+	if len(mutations) > 0 && commit.Operation != storage.OperationPost {
+		return journal.JournalEntry{}, storage.ErrScopeViolation
+	}
+	for _, mutation := range mutations {
+		if err := mutation.Validate(); err != nil || mutation.CompanyID != commit.Entry.CompanyID {
+			return journal.JournalEntry{}, storage.ErrScopeViolation
+		}
 	}
 	if err := storage.ValidateIdempotencyScope(commit.Entry.CompanyID, commit.Operation, commit.Idempotency); err != nil {
 		return journal.JournalEntry{}, err
@@ -217,13 +255,17 @@ func (d *Driver) CommitPosting(ctx context.Context, commit storage.PostingCommit
 	var result journal.JournalEntry
 	err := storage.WithOrderedLocks(ctx, storage.PostingLockTargets(commit), d.acquireNamedLock, func() error {
 		var err error
-		result, err = d.commitPostingLocked(ctx, commit)
+		result, err = d.commitPostingLocked(ctx, commit, mutations)
 		return err
 	})
 	return result, err
 }
 
-func (d *Driver) commitPostingLocked(ctx context.Context, commit storage.PostingCommit) (journal.JournalEntry, error) {
+func (d *Driver) commitPostingLocked(ctx context.Context, commit storage.PostingCommit, mutationGroups ...[]storage.PostingMutation) (journal.JournalEntry, error) {
+	var mutations []storage.PostingMutation
+	if len(mutationGroups) != 0 {
+		mutations = mutationGroups[0]
+	}
 	entry := commit.Entry
 	if entry.ID == (types.JournalEntryID{}) || entry.CompanyID == (types.CompanyID{}) {
 		return journal.JournalEntry{}, ErrInvalidEntry
@@ -280,6 +322,14 @@ func (d *Driver) commitPostingLocked(ctx context.Context, commit storage.Posting
 			delete(d.idempotency, idempotencyRecordKey)
 		}
 		return journal.JournalEntry{}, err
+	}
+	if entry.SequenceNumber == 0 {
+		sequenceKey := fmt.Sprintf("%s:%s:%s", entry.CompanyID.String(), activeLedgerID(ctx), entry.JournalID.String())
+		d.journalSequences[sequenceKey]++
+		entry.SequenceNumber = d.journalSequences[sequenceKey]
+	}
+	if entry.EntryNumber == "" {
+		entry.EntryNumber = fmt.Sprintf("%d", entry.SequenceNumber)
 	}
 	if err := d.ensureLedgerCreatedAuditLocked(ctx, entry.CompanyID); err != nil {
 		return fail(err)
@@ -357,6 +407,47 @@ func (d *Driver) commitPostingLocked(ctx context.Context, commit storage.Posting
 		d.balances[key] = current.Add(netEffect)
 	}
 
+	// Stage the entry before applying the typed mutation. The adapter snapshot
+	// restores both this staged fact and the subledger row on any later failure.
+	eMap[entry.ID] = cloneEntry(entry)
+	if len(mutations) > 0 {
+		if err := storage.InjectFault(ctx, storage.FaultBeforePostingMutation); err != nil {
+			return fail(err)
+		}
+		for _, mutation := range mutations {
+			key := subledgerOpenLineKey{companyID: mutation.CompanyID, recordID: mutation.RecordID}
+			var envelope struct {
+				ID        uuid.UUID `json:"ID"`
+				CompanyID uuid.UUID `json:"CompanyID"`
+			}
+			if err := json.Unmarshal(mutation.UpdatedData, &envelope); err != nil ||
+				envelope.ID != mutation.RecordID || envelope.CompanyID != uuid.UUID(mutation.CompanyID) {
+				return fail(storage.ErrScopeViolation)
+			}
+			switch mutation.Kind {
+			case storage.PostingMutationOpenLineCreate:
+				if _, exists := d.subledgerOpenLines[key]; exists {
+					return fail(storage.ErrConcurrentModification)
+				}
+				d.subledgerOpenLines[key] = append(json.RawMessage(nil), mutation.UpdatedData...)
+			case storage.PostingMutationOpenLineWriteOff:
+				current, exists := d.subledgerOpenLines[key]
+				if !exists || !equalJSON(current, mutation.ExpectedData) {
+					return fail(storage.ErrConcurrentModification)
+				}
+				d.subledgerOpenLines[key] = append(json.RawMessage(nil), mutation.UpdatedData...)
+			case storage.PostingMutationFixedAssetUpdate:
+				current, exists := d.fixedAssets[key]
+				if !exists || !equalJSON(current, mutation.ExpectedData) {
+					return fail(storage.ErrConcurrentModification)
+				}
+				d.fixedAssets[key] = append(json.RawMessage(nil), mutation.UpdatedData...)
+			default:
+				return fail(storage.ErrScopeViolation)
+			}
+		}
+	}
+
 	if err := storage.InjectFault(ctx, storage.FaultBeforeAudit); err != nil {
 		return fail(err)
 	}
@@ -393,7 +484,6 @@ func (d *Driver) commitPostingLocked(ctx context.Context, commit storage.Posting
 		return fail(err)
 	}
 
-	eMap[entry.ID] = cloneEntry(entry)
 	d.setEntryLedger(ctx, entry.ID)
 	if commit.Idempotency != nil {
 		record := d.idempotency[idempotencyRecordKey]

@@ -2,11 +2,14 @@ package subledgers
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/osmai4603-collab/accountant_engine/internal/kernel/masterdata"
+	kernelposting "github.com/osmai4603-collab/accountant_engine/internal/kernel/posting"
 	financialtypes "github.com/osmai4603-collab/accountant_engine/internal/kernel/types"
 	"github.com/osmai4603-collab/accountant_engine/internal/orbitals/postingcompat"
 	"github.com/shopspring/decimal"
@@ -51,23 +54,25 @@ func NewPostingOpenLineAttachment(line OpenLine) (posting.OpenLineAttachment, er
 
 func postInvoiceEntryContext(
 	ctx context.Context,
-	engine *posting.Engine,
+	repo PostedInvoiceRepository,
+	poster SubledgerPostingService,
 	entry *posting.JournalEntry,
 	companyID, partnerID, controlAccountID uuid.UUID,
 	kind LineKind,
 	amount financialtypes.Money,
 	documentDate, dueDate time.Time,
 	reference, posterID string,
+	idempotencyKey ...string,
 ) (OpenLine, error) {
 	if ctx == nil {
 		return OpenLine{}, ErrInvalidOpenLine
 	}
-	if engine == nil || entry == nil || companyID == uuid.Nil || entry.CompanyID != companyID ||
+	if repo == nil || poster == nil || entry == nil || companyID == uuid.Nil || entry.CompanyID != companyID ||
 		partnerID == uuid.Nil || controlAccountID == uuid.Nil {
 		return OpenLine{}, ErrInvalidOpenLine
 	}
 	line := OpenLine{
-		CompanyID: companyID, ID: uuid.New(), PartnerID: &partnerID,
+		CompanyID: companyID, ID: uuid.NewSHA1(uuid.NameSpaceOID, []byte(companyID.String()+":"+entry.ID.String()+":"+string(kind))), PartnerID: &partnerID,
 		ControlAccountID: controlAccountID, JournalEntryID: entry.ID, Kind: kind,
 		OriginalAmount: amount, ResidualAmount: amount,
 		DocumentDate: documentDate, DueDate: dueDate, Reference: reference,
@@ -79,13 +84,55 @@ func postInvoiceEntryContext(
 	}
 	line.FunctionalOriginalAmount = functionalAmount
 	line.FunctionalResidualAmount = functionalAmount
-	attachment, err := NewPostingOpenLineAttachment(line)
+	if _, err := NewPostingOpenLineAttachment(line); err != nil {
+		return OpenLine{}, err
+	}
+	key := "subledger:open-line-create:" + entry.ID.String()
+	if len(idempotencyKey) > 0 && strings.TrimSpace(idempotencyKey[0]) != "" {
+		key = idempotencyKey[0]
+	}
+	intent, err := json.Marshal(struct {
+		CompanyID, EntryID, PartnerID, ControlAccountID, Kind, Amount, Currency, Reference string
+		DocumentDate, DueDate                                                              time.Time
+		Entry                                                                              posting.JournalEntry
+	}{companyID.String(), entry.ID.String(), partnerID.String(), controlAccountID.String(), string(kind), amount.Amount().String(), amount.Currency(), reference, documentDate.UTC(), dueDate.UTC(), *entry})
 	if err != nil {
 		return OpenLine{}, err
 	}
-	if err := engine.PostEntryWithOpenLineContext(ctx, entry, attachment, posterID); err != nil {
+	opts := subledgerPostOptions(posterID, key, "subledger open-line creation", intent)
+	if replay, found, lookupErr := lookupSubledgerReplay(ctx, poster, companyID, opts); lookupErr != nil {
+		return OpenLine{}, lookupErr
+	} else if found {
+		if replay.ID != entry.ID || replay.Status != posting.EntryPosted {
+			return OpenLine{}, kernelposting.ErrIdempotencyConflict
+		}
+		return line, nil
+	}
+	account, err := repo.GetAccountByIDForCompany(ctx, companyID, controlAccountID)
+	if err != nil {
 		return OpenLine{}, err
 	}
+	postedDraft := *entry
+	postedDraft.Status = posting.EntryPosted
+	if err := ValidatePostedOpenLine(line, account, postedDraft); err != nil {
+		return OpenLine{}, err
+	}
+	data, err := json.Marshal(line)
+	if err != nil {
+		return OpenLine{}, err
+	}
+	linePartnerID := financialtypes.PartnerID(partnerID)
+	mutation := &kernelposting.AtomicPostingMutation{Kind: kernelposting.AtomicMutationOpenLineCreate,
+		CompanyID: financialtypes.CompanyID(companyID), RecordID: line.ID,
+		ControlAccountID: financialtypes.AccountID(controlAccountID), PartnerID: &linePartnerID, UpdatedData: data}
+	posted, err := postSubledgerEntry(ctx, poster, *entry, opts, mutation)
+	if err != nil {
+		return OpenLine{}, err
+	}
+	if posted.ID != entry.ID || posted.Status != posting.EntryPosted {
+		return OpenLine{}, kernelposting.ErrAtomicityViolation
+	}
+	entry.Status, entry.PostingDate, entry.PostedAt, entry.PostedBy = posted.Status, posted.PostingDate, posted.PostedAt, posted.PostedBy
 	return line, nil
 }
 

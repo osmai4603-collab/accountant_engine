@@ -1,14 +1,18 @@
 package subledgers
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	kerneljournal "github.com/osmai4603-collab/accountant_engine/internal/kernel/journal"
 	"github.com/osmai4603-collab/accountant_engine/internal/kernel/masterdata"
+	kernelposting "github.com/osmai4603-collab/accountant_engine/internal/kernel/posting"
 	financialtypes "github.com/osmai4603-collab/accountant_engine/internal/kernel/types"
 	posting "github.com/osmai4603-collab/accountant_engine/internal/orbitals/postingcompat"
 	ledger "github.com/osmai4603-collab/accountant_engine/pkg/api/v1/journal"
@@ -366,6 +370,8 @@ func (s *covAttachmentState) SaveOpenLineFromAttachment(
 
 func TestCovPostInvoiceEntryContext(t *testing.T) {
 	companyID, journalID, partnerID, controlID := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	repo := &covPostedRepo{MemoryRepository: NewMemoryRepository(), account: covAccount(companyID, controlID)}
+	poster := &r3TestPoster{}
 	amount := covMoney(t, "100", "USD")
 	zero := covMoney(t, "0", "USD")
 	entry := posting.JournalEntry{
@@ -379,50 +385,48 @@ func TestCovPostInvoiceEntryContext(t *testing.T) {
 		},
 	}
 	ctx := context.Background()
-	if _, err := postInvoiceEntryContext(nil, posting.NewEngine(), &entry, companyID, partnerID, controlID,
+	if _, err := postInvoiceEntryContext(nil, repo, poster, &entry, companyID, partnerID, controlID,
 		LineReceivable, amount, covDate(1), covDate(3), "INV", "poster"); !errors.Is(err, ErrInvalidOpenLine) {
 		t.Fatalf("nil context error = %v", err)
 	}
 	for name, args := range map[string]struct {
-		engine *posting.Engine
+		poster SubledgerPostingService
 		entry  *posting.JournalEntry
 	}{
-		"nil engine": {nil, &entry},
-		"nil entry":  {posting.NewEngine(), nil},
+		"nil poster": {nil, &entry},
+		"nil entry":  {poster, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if _, err := postInvoiceEntryContext(ctx, args.engine, args.entry, companyID, partnerID, controlID,
+			if _, err := postInvoiceEntryContext(ctx, repo, args.poster, args.entry, companyID, partnerID, controlID,
 				LineReceivable, amount, covDate(1), covDate(3), "INV", "poster"); !errors.Is(err, ErrInvalidOpenLine) {
 				t.Fatalf("error = %v", err)
 			}
 		})
 	}
-	if _, err := postInvoiceEntryContext(ctx, posting.NewEngine(), &entry, uuid.Nil, partnerID, controlID,
+	if _, err := postInvoiceEntryContext(ctx, repo, poster, &entry, uuid.Nil, partnerID, controlID,
 		LineReceivable, amount, covDate(1), covDate(3), "INV", "poster"); !errors.Is(err, ErrInvalidOpenLine) {
 		t.Fatalf("nil company error = %v", err)
 	}
-	if _, err := postInvoiceEntryContext(ctx, posting.NewEngine(), &entry, companyID, uuid.Nil, controlID,
+	if _, err := postInvoiceEntryContext(ctx, repo, poster, &entry, companyID, uuid.Nil, controlID,
 		LineReceivable, amount, covDate(1), covDate(3), "INV", "poster"); !errors.Is(err, ErrInvalidOpenLine) {
 		t.Fatalf("nil partner error = %v", err)
 	}
 
-	state := &covAttachmentState{}
-	engine := posting.NewEngineWithStore(nil, state)
-	line, err := postInvoiceEntryContext(ctx, engine, &entry, companyID, partnerID, controlID,
+	line, err := postInvoiceEntryContext(ctx, repo, poster, &entry, companyID, partnerID, controlID,
 		LineReceivable, amount, covDate(1), covDate(3), "INV", "poster")
 	if err != nil {
 		t.Fatalf("posting with attachment: %v", err)
 	}
-	if len(state.lines) != 1 || line.ID != state.lines[0].ID || line.PostingDate.Equal(covDate(2)) == false {
-		t.Fatalf("attachment state mismatch: line=%+v state=%+v", line, state.lines)
+	if len(poster.mutations) != 1 || poster.mutations[0].Kind != kernelposting.AtomicMutationOpenLineCreate || line.PostingDate.Equal(covDate(2)) == false {
+		t.Fatalf("typed mutation mismatch: line=%+v mutations=%+v", line, poster.mutations)
 	}
 
 	wrongAmount := entry
 	wrongAmount.Lines = append([]posting.JournalEntryLine(nil), entry.Lines...)
 	wrongAmount.Lines[0].FunctionalDebit = covMoney(t, "90", "USD")
-	if _, err := postInvoiceEntryContext(ctx, posting.NewEngine(), &wrongAmount, companyID, partnerID, controlID,
+	if _, err := postInvoiceEntryContext(ctx, repo, poster, &wrongAmount, companyID, partnerID, controlID,
 		LineReceivable, amount, covDate(1), covDate(3), "INV", "poster"); err == nil {
-		t.Fatal("expected functional amount mismatch")
+		t.Fatal("expected an idempotency or functional amount mismatch")
 	}
 }
 
@@ -439,40 +443,67 @@ func covWriteOffLine(t *testing.T, companyID, controlID uuid.UUID, kind LineKind
 
 func covWriteOffParams() WriteOffParams {
 	return WriteOffParams{
-		JournalID: uuid.New(), AdjustmentAccountID: uuid.New(),
+		JournalID: uuid.New(), AdjustmentAccountID: uuid.New(), IdempotencyKey: uuid.NewString(),
 		Date: covDate(2), Description: "bad debt",
 	}
 }
 
-func TestCovWriteOffAttachment(t *testing.T) {
-	companyID, lineID := uuid.New(), uuid.New()
-	attachment := &WriteOffAttachment{
-		OpenLineID: lineID, CompanyID: companyID,
-		WriteOffAmount: covMoney(t, "10", "USD"), AdjustmentAccountID: uuid.New(),
-		UpdatedLine: OpenLine{ID: lineID, CompanyID: companyID},
+type covWriteOffPoster struct {
+	repo        *MemoryRepository
+	entries     map[string]kerneljournal.JournalEntry
+	payloadHash map[string]string
+	postCalls   int
+}
+
+func newCovWriteOffPoster(repo *MemoryRepository) *covWriteOffPoster {
+	return &covWriteOffPoster{repo: repo, entries: make(map[string]kerneljournal.JournalEntry), payloadHash: make(map[string]string)}
+}
+
+func (p *covWriteOffPoster) LookupSubledgerPosting(_ context.Context, companyID financialtypes.CompanyID, opts kernelposting.PostOptions) (kerneljournal.JournalEntry, bool, error) {
+	key := opts.IdempotencyKey
+	entry, found := p.entries[key]
+	if !found {
+		return kerneljournal.JournalEntry{}, false, nil
 	}
-	if attachment.AttachmentKind() != "receivable_writeoff" {
-		t.Fatalf("unexpected attachment kind: %s", attachment.AttachmentKind())
+	scope := kernelposting.IdempotencyScope{CompanyID: companyID, Operation: kernelposting.IdempotencyPosting, Key: key}
+	fingerprint := kernelposting.FingerprintCallerIntent(scope, opts.ActorID, opts.CallerPayload)
+	if p.payloadHash[key] != fingerprint {
+		return kerneljournal.JournalEntry{}, false, errors.New("idempotency payload conflict")
 	}
-	entry := posting.JournalEntry{ID: uuid.New(), CompanyID: companyID}
-	if err := attachment.ValidateAttachment(context.Background(), entry); err != nil {
-		t.Fatalf("valid attachment: %v", err)
+	return entry, true, nil
+}
+
+func (p *covWriteOffPoster) PostSubledgerEntry(ctx context.Context, entry kerneljournal.JournalEntry, opts kernelposting.PostOptions) (kerneljournal.JournalEntry, error) {
+	if opts.Mutation == nil {
+		return kerneljournal.JournalEntry{}, errors.New("missing atomic mutation")
 	}
-	badCompany := entry
-	badCompany.CompanyID = uuid.New()
-	if err := attachment.ValidateAttachment(context.Background(), badCompany); !errors.Is(err, ErrCompanyMismatch) {
-		t.Fatalf("company mismatch error = %v", err)
+	var updated OpenLine
+	if err := json.Unmarshal(opts.Mutation.UpdatedData, &updated); err != nil {
+		return kerneljournal.JournalEntry{}, err
 	}
-	invalid := *attachment
-	invalid.OpenLineID = uuid.Nil
-	if err := invalid.ValidateAttachment(context.Background(), entry); !errors.Is(err, ErrInvalidOpenLine) {
-		t.Fatalf("nil line error = %v", err)
+	p.repo.mu.Lock()
+	current, exists := p.repo.lines[opts.Mutation.RecordID]
+	currentData, marshalErr := json.Marshal(current)
+	if !exists || marshalErr != nil || !bytes.Equal(currentData, opts.Mutation.ExpectedData) {
+		p.repo.mu.Unlock()
+		if marshalErr != nil {
+			return kerneljournal.JournalEntry{}, marshalErr
+		}
+		return kerneljournal.JournalEntry{}, ErrConcurrentMatch
 	}
-	invalid = *attachment
-	invalid.CompanyID = uuid.Nil
-	if err := invalid.ValidateAttachment(context.Background(), entry); !errors.Is(err, ErrInvalidOpenLine) {
-		t.Fatalf("nil company error = %v", err)
-	}
+	p.repo.lines[opts.Mutation.RecordID] = cloneOpenLine(updated)
+	p.repo.mu.Unlock()
+	entry.Status = kerneljournal.EntryPosted
+	entry.SequenceNumber = int64(len(p.entries) + 1)
+	entry.EntryNumber = decimal.NewFromInt(entry.SequenceNumber).String()
+	entry.PostedBy = opts.ActorID
+	entry.PostingDate = time.Now().UTC()
+	entry.PostedAt = &entry.PostingDate
+	scope := kernelposting.IdempotencyScope{CompanyID: entry.CompanyID, Operation: kernelposting.IdempotencyPosting, Key: opts.IdempotencyKey}
+	p.payloadHash[opts.IdempotencyKey] = kernelposting.FingerprintCallerIntent(scope, opts.ActorID, opts.CallerPayload)
+	p.entries[opts.IdempotencyKey] = entry
+	p.postCalls++
+	return entry, nil
 }
 
 type covAtomicTx struct {
@@ -504,42 +535,9 @@ func (tx *covAtomicTx) CustomMutation(_ context.Context, target string, fn func(
 	return fn(tx.state)
 }
 
-type covAtomicRow struct {
-	err error
-}
+type covAtomicRow struct{ err error }
 
 func (row *covAtomicRow) Scan(...any) error { return row.err }
-
-func TestCovWriteOffAtomicMutation(t *testing.T) {
-	ctx := context.Background()
-	companyID, lineID := uuid.New(), uuid.New()
-	updated := OpenLine{CompanyID: companyID, ID: lineID, ResidualAmount: covMoney(t, "90", "USD")}
-	attachment := &WriteOffAttachment{OpenLineID: lineID, CompanyID: companyID, UpdatedLine: updated}
-	repo := NewMemoryRepository()
-	if err := attachment.ExecuteAtomicMutation(ctx, &covAtomicTx{state: repo}, posting.JournalEntry{}); err != nil {
-		t.Fatalf("memory mutation: %v", err)
-	}
-	stored, err := repo.GetOpenLine(ctx, companyID, lineID)
-	if err != nil || !stored.ResidualAmount.Equal(covMoney(t, "90", "USD")) {
-		t.Fatalf("stored line = %+v err=%v", stored, err)
-	}
-
-	sqlTx := &covAtomicTx{state: struct{}{}}
-	if err := attachment.ExecuteAtomicMutation(ctx, sqlTx, posting.JournalEntry{}); err != nil || sqlTx.execCalls != 1 {
-		t.Fatalf("SQL fallback: err=%v execCalls=%d", err, sqlTx.execCalls)
-	}
-	sqlTx.execErr = errors.New("sql failed")
-	if err := attachment.ExecuteAtomicMutation(ctx, sqlTx, posting.JournalEntry{}); err == nil {
-		t.Fatal("expected SQL failure")
-	}
-	mutErr := errors.New("mutation failed")
-	if err := attachment.ExecuteAtomicMutation(ctx, &covAtomicTx{state: repo, mutationErr: mutErr}, posting.JournalEntry{}); !errors.Is(err, mutErr) {
-		t.Fatalf("mutation error = %v", err)
-	}
-
-	revaluation := &RevaluationAttachment{AssetID: uuid.New(), CompanyID: companyID, AsOf: covDate(2)}
-	_ = revaluation
-}
 
 func TestCovWriteOffWorkflows(t *testing.T) {
 	companyID, controlID := uuid.New(), uuid.New()
@@ -551,8 +549,8 @@ func TestCovWriteOffWorkflows(t *testing.T) {
 	params := covWriteOffParams()
 	ledger := NewReceivableLedgerForCompany(repo, companyID)
 
-	engine := posting.NewEngineWithStore(nil, repo)
-	entry, err := ledger.WriteOffAtomic(context.Background(), engine, line.ID, covMoney(t, "40", "USD"), params, "poster")
+	poster := newCovWriteOffPoster(repo)
+	entry, err := ledger.WriteOffAtomic(context.Background(), poster, line.ID, covMoney(t, "40", "USD"), params, "poster")
 	if err != nil || entry.Status != posting.EntryPosted {
 		t.Fatalf("atomic write-off: %+v err=%v", entry, err)
 	}
@@ -562,18 +560,27 @@ func TestCovWriteOffWorkflows(t *testing.T) {
 		t.Fatalf("updated line: %+v err=%v", updated, err)
 	}
 
-	if _, err := ledger.WriteOffAtomic(context.Background(), posting.NewEngine(), line.ID,
-		covMoney(t, "1", "USD"), params, "poster"); err == nil {
-		t.Fatal("expected write-off amount exceeding residual to fail")
+	if replay, err := ledger.WriteOffAtomic(context.Background(), poster, line.ID,
+		covMoney(t, "40", "USD"), params, "poster"); err != nil || replay.ID != entry.ID || poster.postCalls != 1 {
+		t.Fatalf("same-key retry should replay posted entry: replay=%s err=%v calls=%d", replay.ID, err, poster.postCalls)
 	}
-	noStoreEngine := posting.NewEngine()
+	badAmountParams := params
+	badAmountParams.IdempotencyKey = uuid.NewString()
+	if _, err := ledger.WriteOffAtomic(context.Background(), poster, line.ID,
+		covMoney(t, "61", "USD"), badAmountParams, "poster"); !errors.Is(err, ErrInvalidOpenLine) {
+		t.Fatalf("amount exceeding residual error = %v", err)
+	}
+	if _, err := ledger.WriteOffAtomic(context.Background(), nil, line.ID,
+		covMoney(t, "1", "USD"), covWriteOffParams(), "poster"); !errors.Is(err, ErrAtomicWriteOffPostingRequired) {
+		t.Fatalf("nil posting service error = %v", err)
+	}
 	prepareLine := covWriteOffLine(t, companyID, controlID, LineReceivable)
 	if err := repo.SaveOpenLine(context.Background(), prepareLine); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ledger.WriteOffAtomic(context.Background(), noStoreEngine, prepareLine.ID,
-		covMoney(t, "1", "USD"), params, "poster"); err == nil {
-		t.Fatal("expected missing memory store to fail")
+	if _, err := ledger.WriteOffAtomic(context.Background(), poster, prepareLine.ID,
+		covMoney(t, "1", "USD"), covWriteOffParams(), "poster"); err != nil {
+		t.Fatalf("write-off second line: %v", err)
 	}
 
 	payableLine := covWriteOffLine(t, companyID, controlID, LinePayable)
@@ -581,8 +588,8 @@ func TestCovWriteOffWorkflows(t *testing.T) {
 		t.Fatal(err)
 	}
 	payableLedger := NewPayableLedgerForCompany(repo, companyID)
-	if _, err := payableLedger.WriteOffAtomic(context.Background(), engine, payableLine.ID,
-		covMoney(t, "10", "USD"), params, "poster"); err != nil {
+	if _, err := payableLedger.WriteOffAtomic(context.Background(), poster, payableLine.ID,
+		covMoney(t, "10", "USD"), covWriteOffParams(), "poster"); err != nil {
 		t.Fatalf("payable atomic write-off: %v", err)
 	}
 
@@ -639,7 +646,7 @@ func TestCovWriteOffValidationErrors(t *testing.T) {
 	ledger := NewReceivableLedgerForCompany(repo, companyID)
 	params := covWriteOffParams()
 
-	if _, err := ledger.WriteOffAtomic(context.Background(), posting.NewEngine(), uuid.New(),
+	if _, err := ledger.WriteOffAtomic(context.Background(), newCovWriteOffPoster(repo), uuid.New(),
 		covMoney(t, "1", "USD"), params, "poster"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("unknown line error = %v", err)
 	}
@@ -654,7 +661,7 @@ func TestCovWriteOffValidationErrors(t *testing.T) {
 	if err := repo.SaveOpenLine(ctxOrBackground(), wrongCurrency); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ledger.WriteOffAtomic(context.Background(), posting.NewEngine(), line.ID,
+	if _, err := ledger.WriteOffAtomic(context.Background(), newCovWriteOffPoster(repo), line.ID,
 		covMoney(t, "1", "USD"), params, "poster"); !errors.Is(err, ErrInvalidOpenLine) {
 		t.Fatalf("currency mismatch error = %v", err)
 	}
@@ -665,7 +672,7 @@ func TestCovWriteOffValidationErrors(t *testing.T) {
 	if err := repo.SaveOpenLine(ctxOrBackground(), closed); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ledger.WriteOffAtomic(context.Background(), posting.NewEngine(), line.ID,
+	if _, err := ledger.WriteOffAtomic(context.Background(), newCovWriteOffPoster(repo), line.ID,
 		covMoney(t, "1", "USD"), params, "poster"); !errors.Is(err, ErrInvalidOpenLine) {
 		t.Fatalf("closed line error = %v", err)
 	}
@@ -676,7 +683,7 @@ func TestCovWriteOffValidationErrors(t *testing.T) {
 	if err := repo.SaveOpenLine(ctxOrBackground(), pending); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ledger.WriteOffAtomic(context.Background(), posting.NewEngine(), line.ID,
+	if _, err := ledger.WriteOffAtomic(context.Background(), newCovWriteOffPoster(repo), line.ID,
 		covMoney(t, "1", "USD"), params, "poster"); !errors.Is(err, ErrWriteOffPending) {
 		t.Fatalf("pending write-off error = %v", err)
 	}

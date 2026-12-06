@@ -64,10 +64,25 @@ func (d *Driver) NextSequence(ctx context.Context, companyID types.CompanyID, jo
 // lost, FaultAfterCommit models the unknown-outcome window that idempotency
 // replay resolves.
 func (d *Driver) CommitPosting(ctx context.Context, commit storage.PostingCommit) (journal.JournalEntry, error) {
+	return d.CommitPostingWithMutations(ctx, commit, nil)
+}
+
+// CommitPostingWithMutations commits the posting and its typed subledger
+// mutations on one PostgreSQL transaction handle.
+func (d *Driver) CommitPostingWithMutations(
+	ctx context.Context,
+	commit storage.PostingCommit,
+	mutations []storage.PostingMutation,
+) (journal.JournalEntry, error) {
 	var result journal.JournalEntry
 	if commit.Idempotency != nil {
 		if err := commit.Idempotency.Validate(); err != nil {
 			return journal.JournalEntry{}, err
+		}
+	}
+	for _, mutation := range mutations {
+		if err := mutation.Validate(); err != nil || mutation.CompanyID != commit.Entry.CompanyID {
+			return journal.JournalEntry{}, storage.ErrScopeViolation
 		}
 	}
 	if err := storage.InjectFault(ctx, storage.FaultBeforeIdempotencyClaim); err != nil {
@@ -80,7 +95,7 @@ func (d *Driver) CommitPosting(ctx context.Context, commit storage.PostingCommit
 		}
 		uow := &postgresUnitOfWork{driver: d, tx: scope.tx}
 		var postErr error
-		result, postErr = uow.CommitPosting(companyCtx, commit)
+		result, postErr = uow.CommitPostingWithMutations(companyCtx, commit, mutations)
 		if postErr != nil {
 			return journal.JournalEntry{}, postErr
 		}
@@ -89,7 +104,11 @@ func (d *Driver) CommitPosting(ctx context.Context, commit storage.PostingCommit
 			var postErr error
 			// The transaction-aware context must reach CommitPosting: ordered
 			// advisory locks are acquired through the active transaction.
-			result, postErr = uow.Posting().CommitPosting(txCtx, commit)
+			mutationWriter, ok := uow.Posting().(storage.AtomicPostingMutationWriter)
+			if !ok {
+				return storage.ErrPostingMutationUnavailable
+			}
+			result, postErr = mutationWriter.CommitPostingWithMutations(txCtx, commit, mutations)
 			return postErr
 		})
 		if err != nil {

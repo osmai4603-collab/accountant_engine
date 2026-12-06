@@ -2,9 +2,11 @@ package storage
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/osmai4603-collab/accountant_engine/pkg/api/v1/journal"
 	"github.com/osmai4603-collab/accountant_engine/pkg/api/v1/ledger"
 	"github.com/osmai4603-collab/accountant_engine/pkg/api/v1/types"
@@ -106,6 +108,61 @@ type PostingCommit struct {
 // PostingWriter commits a validated posting atomically.
 type PostingWriter interface {
 	CommitPosting(ctx context.Context, commit PostingCommit) (journal.JournalEntry, error)
+}
+
+type PostingMutationKind string
+
+const (
+	PostingMutationOpenLineCreate   PostingMutationKind = "open_line_create"
+	PostingMutationOpenLineWriteOff PostingMutationKind = "open_line_writeoff"
+	PostingMutationFixedAssetUpdate PostingMutationKind = "fixed_asset_update"
+)
+
+// PostingMutation is a typed state change committed with one journal entry.
+// JSON values match the existing JSONB subledger row representation; the
+// adapter remains responsible for transaction scope and compare-and-swap.
+type PostingMutation struct {
+	Kind             PostingMutationKind
+	CompanyID        types.CompanyID
+	RecordID         uuid.UUID
+	ControlAccountID types.AccountID
+	PartnerID        *types.PartnerID
+	ExpectedData     json.RawMessage
+	UpdatedData      json.RawMessage
+}
+
+func (mutation PostingMutation) Validate() error {
+	if mutation.CompanyID == (types.CompanyID{}) || mutation.RecordID == uuid.Nil || !json.Valid(mutation.UpdatedData) {
+		return errors.New("storage: invalid posting mutation")
+	}
+	switch mutation.Kind {
+	case PostingMutationOpenLineCreate:
+		var row struct {
+			ID               uuid.UUID  `json:"ID"`
+			CompanyID        uuid.UUID  `json:"CompanyID"`
+			PartnerID        *uuid.UUID `json:"PartnerID"`
+			ControlAccountID uuid.UUID  `json:"ControlAccountID"`
+			Kind             string     `json:"Kind"`
+		}
+		if len(mutation.ExpectedData) != 0 || mutation.ControlAccountID == (types.AccountID{}) || mutation.PartnerID == nil || *mutation.PartnerID == (types.PartnerID{}) ||
+			json.Unmarshal(mutation.UpdatedData, &row) != nil || row.ID != mutation.RecordID || row.CompanyID != uuid.UUID(mutation.CompanyID) ||
+			row.PartnerID == nil || *row.PartnerID != uuid.UUID(*mutation.PartnerID) || row.ControlAccountID != uuid.UUID(mutation.ControlAccountID) || row.Kind == "" {
+			return errors.New("storage: invalid posting mutation")
+		}
+	case PostingMutationOpenLineWriteOff, PostingMutationFixedAssetUpdate:
+		if !json.Valid(mutation.ExpectedData) {
+			return errors.New("storage: invalid posting mutation")
+		}
+	default:
+		return errors.New("storage: invalid posting mutation")
+	}
+	return nil
+}
+
+// AtomicPostingMutationWriter is an optional capability. Implementations must
+// stage the posting and every mutation on the same transaction handle.
+type AtomicPostingMutationWriter interface {
+	CommitPostingWithMutations(ctx context.Context, commit PostingCommit, mutations []PostingMutation) (journal.JournalEntry, error)
 }
 
 // SequenceAllocator reserves the next journal entry number.

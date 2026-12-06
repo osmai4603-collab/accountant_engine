@@ -37,4 +37,8 @@ var (
 
 	// ErrEntryNotFound reports that no journal entry exists in the requested company.
 	ErrEntryNotFound = errors.New("storage: entry not found")
+
+	// ErrPostingMutationUnavailable means the selected adapter cannot commit a
+	// typed subledger mutation with a posting in the same atomic unit.
+	ErrPostingMutationUnavailable = errors.New("storage: atomic posting mutation capability unavailable")
 )

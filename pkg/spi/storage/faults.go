@@ -10,6 +10,9 @@ type FaultPoint string
 const (
 	// FaultBeforeIdempotencyClaim fires before the durable key is reserved.
 	FaultBeforeIdempotencyClaim FaultPoint = "before_idempotency_claim"
+	// FaultBeforePostingMutation fires after the entry is staged but before a
+	// typed subledger mutation is applied.
+	FaultBeforePostingMutation FaultPoint = "before_posting_mutation"
 	// FaultBeforeCommit fires after all writes are staged but before any of
 	// them become visible. Nothing may remain persisted when it fires.
 	FaultBeforeCommit FaultPoint = "before_commit"

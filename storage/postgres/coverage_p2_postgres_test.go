@@ -2,8 +2,10 @@ package postgres_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -351,6 +353,187 @@ func TestCoverageP2PostgresPostingAndBalances(t *testing.T) {
 	if _, err := driver.GetTransactionBalances(ctx, ledger.ForeignCurrencyBalanceFilter{}); err == nil {
 		t.Fatal("expected company-less transaction balance error")
 	}
+}
+
+func TestCoverageP2PostgresPostingMutationAtomicityAndReplay(t *testing.T) {
+	ctx := context.Background()
+	driver, err := newIsolatedPostgresDriver(t, ctx)
+	if err != nil {
+		t.Skipf("isolated PostgreSQL unavailable: %v", err)
+	}
+	defer driver.Close()
+	f := phase8ProvisionCompany(t, ctx, driver, "P2MUTATION")
+	companyCtx := storage.WithCompanyContext(ctx, f.companyID)
+
+	seedLine := func(id uuid.UUID, data string) {
+		t.Helper()
+		var value struct {
+			Residual string `json:"residual"`
+		}
+		if err := json.Unmarshal([]byte(data), &value); err != nil {
+			t.Fatalf("decode line seed: %v", err)
+		}
+		data = fmt.Sprintf(`{"ID":%q,"CompanyID":%q,"Kind":"receivable","residual":%q}`, id.String(), f.companyID.String(), value.Residual)
+		if _, err := driver.Pool().Exec(ctx, `INSERT INTO subledger_open_lines(id, company_id, partner_id, kind, line_data)
+			VALUES($1, $2, NULL, 'receivable', $3::jsonb)`, id, uuid.UUID(f.companyID), data); err != nil {
+			t.Fatalf("seed open line %s: %v", id, err)
+		}
+	}
+	readLine := func(id uuid.UUID) string {
+		t.Helper()
+		var data []byte
+		if err := driver.Pool().QueryRow(ctx, `SELECT line_data FROM subledger_open_lines WHERE company_id=$1 AND id=$2`,
+			uuid.UUID(f.companyID), id).Scan(&data); err != nil {
+			t.Fatalf("read open line %s: %v", id, err)
+		}
+		return string(data)
+	}
+	assertLine := func(id uuid.UUID, expected string) {
+		t.Helper()
+		var got, want map[string]any
+		if err := json.Unmarshal([]byte(readLine(id)), &got); err != nil {
+			t.Fatalf("decode open line %s: %v", id, err)
+		}
+		if err := json.Unmarshal([]byte(expected), &want); err != nil {
+			t.Fatalf("decode expected line: %v", err)
+		}
+		if got["residual"] != want["residual"] {
+			t.Fatalf("line %s = %v, want %v", id, got, want)
+		}
+	}
+	newMutation := func(id uuid.UUID, before, after string) []storage.PostingMutation {
+		withIdentity := func(data string) []byte {
+			var value struct {
+				Residual string `json:"residual"`
+			}
+			if err := json.Unmarshal([]byte(data), &value); err != nil {
+				t.Fatalf("decode line mutation: %v", err)
+			}
+			return []byte(fmt.Sprintf(`{"ID":%q,"CompanyID":%q,"Kind":"receivable","residual":%q}`, id.String(), f.companyID.String(), value.Residual))
+		}
+		return []storage.PostingMutation{{
+			Kind: storage.PostingMutationOpenLineWriteOff, CompanyID: f.companyID,
+			RecordID: id, ExpectedData: withIdentity(before), UpdatedData: withIdentity(after),
+		}}
+	}
+	newCommit := func(key string) storage.PostingCommit {
+		return storage.PostingCommit{
+			Entry: p2PostgresEntry(f, types.NewJournalEntryID(), 0), Operation: storage.OperationPost,
+			Idempotency: &storage.PostingIdempotency{
+				Key: key, Scope: p2Scope(f.companyID, storage.OperationPost, key), PayloadHash: "hash-" + key,
+			},
+		}
+	}
+
+	rollbackLineID := uuid.New()
+	seedLine(rollbackLineID, `{"residual":"100"}`)
+	rollbackCommit := newCommit("writeoff-rollback")
+	fault := errors.New("fail after staging posting")
+	rollbackCtx := storage.WithFaultInjector(companyCtx, func(point storage.FaultPoint) error {
+		if point == storage.FaultBeforePostingMutation {
+			return fault
+		}
+		return nil
+	})
+	if _, err := driver.CommitPostingWithMutations(rollbackCtx, rollbackCommit,
+		newMutation(rollbackLineID, `{"residual":"100"}`, `{"residual":"60"}`)); !errors.Is(err, fault) {
+		t.Fatalf("before-mutation fault = %v", err)
+	}
+	if _, err := driver.GetEntry(ctx, f.companyID, rollbackCommit.Entry.ID); !errors.Is(err, postgres.ErrEntryNotFound) {
+		t.Fatalf("posting survived rollback: %v", err)
+	}
+	assertLine(rollbackLineID, `{"residual":"100"}`)
+	posted, err := driver.CommitPostingWithMutations(companyCtx, rollbackCommit,
+		newMutation(rollbackLineID, `{"residual":"100"}`, `{"residual":"60"}`))
+	if err != nil || posted.SequenceNumber != 1 {
+		t.Fatalf("post after rollback = %+v, %v", posted, err)
+	}
+
+	unknownLineID := uuid.New()
+	seedLine(unknownLineID, `{"residual":"50"}`)
+	unknownCommit := newCommit("writeoff-unknown-outcome")
+	afterCtx := storage.WithFaultInjector(companyCtx, func(point storage.FaultPoint) error {
+		if point == storage.FaultAfterCommit {
+			return fault
+		}
+		return nil
+	})
+	mutation := newMutation(unknownLineID, `{"residual":"50"}`, `{"residual":"25"}`)
+	if _, err := driver.CommitPostingWithMutations(afterCtx, unknownCommit, mutation); !errors.Is(err, fault) {
+		t.Fatalf("after-commit fault = %v", err)
+	}
+	assertLine(unknownLineID, `{"residual":"25"}`)
+	replayed, err := driver.CommitPostingWithMutations(companyCtx, unknownCommit, mutation)
+	if err != nil || replayed.ID != unknownCommit.Entry.ID || replayed.SequenceNumber != 2 {
+		t.Fatalf("unknown-outcome replay = %+v, %v", replayed, err)
+	}
+	assertLine(unknownLineID, `{"residual":"25"}`)
+
+	createdLineID := uuid.New()
+	createdPartnerID, createdControlID := uuid.New(), uuid.New()
+	createdLine, err := json.Marshal(struct {
+		ID               uuid.UUID
+		CompanyID        uuid.UUID
+		PartnerID        *uuid.UUID
+		ControlAccountID uuid.UUID
+		Kind             string
+	}{createdLineID, uuid.UUID(f.companyID), &createdPartnerID, createdControlID, "receivable"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	createCommit := newCommit("open-line-create")
+	if _, err := driver.CommitPostingWithMutations(companyCtx, createCommit, []storage.PostingMutation{{
+		Kind: storage.PostingMutationOpenLineCreate, CompanyID: f.companyID, RecordID: createdLineID,
+		ControlAccountID: types.AccountID(createdControlID), PartnerID: (*types.PartnerID)(&createdPartnerID), UpdatedData: createdLine,
+	}}); err != nil {
+		t.Fatalf("atomic open-line create: %v", err)
+	}
+	if got := readLine(createdLineID); got == "" {
+		t.Fatal("open-line create did not persist a row")
+	}
+
+	assetID := uuid.New()
+	assetBefore, _ := json.Marshal(struct {
+		ID        uuid.UUID
+		CompanyID uuid.UUID
+		BookValue string
+	}{assetID, uuid.UUID(f.companyID), "1000"})
+	assetAfter, _ := json.Marshal(struct {
+		ID        uuid.UUID
+		CompanyID uuid.UUID
+		BookValue string
+	}{assetID, uuid.UUID(f.companyID), "900"})
+	if _, err := driver.Pool().Exec(ctx, `INSERT INTO fixed_assets(id, company_id, asset_data) VALUES($1,$2,$3::jsonb)`, assetID, uuid.UUID(f.companyID), assetBefore); err != nil {
+		t.Fatalf("seed fixed asset: %v", err)
+	}
+	assetMutation := []storage.PostingMutation{{Kind: storage.PostingMutationFixedAssetUpdate, CompanyID: f.companyID,
+		RecordID: assetID, ExpectedData: assetBefore, UpdatedData: assetAfter}}
+	assetCommit := newCommit("fixed-asset-update")
+	assetFault := errors.New("fail after staging fixed asset")
+	assetFaultCtx := storage.WithFaultInjector(companyCtx, func(point storage.FaultPoint) error {
+		if point == storage.FaultBeforeAudit {
+			return assetFault
+		}
+		return nil
+	})
+	if _, err := driver.CommitPostingWithMutations(assetFaultCtx, assetCommit, assetMutation); !errors.Is(err, assetFault) {
+		t.Fatalf("fixed-asset rollback fault = %v", err)
+	}
+	var storedAsset []byte
+	if err := driver.Pool().QueryRow(ctx, `SELECT asset_data FROM fixed_assets WHERE company_id=$1 AND id=$2`, uuid.UUID(f.companyID), assetID).Scan(&storedAsset); err != nil || !jsonEqual(storedAsset, assetBefore) {
+		t.Fatalf("fixed asset after rollback = %s, %v", storedAsset, err)
+	}
+	if _, err := driver.CommitPostingWithMutations(companyCtx, assetCommit, assetMutation); err != nil {
+		t.Fatalf("atomic fixed-asset update: %v", err)
+	}
+	if err := driver.Pool().QueryRow(ctx, `SELECT asset_data FROM fixed_assets WHERE company_id=$1 AND id=$2`, uuid.UUID(f.companyID), assetID).Scan(&storedAsset); err != nil || !jsonEqual(storedAsset, assetAfter) {
+		t.Fatalf("updated fixed asset = %s, %v", storedAsset, err)
+	}
+}
+
+func jsonEqual(left, right []byte) bool {
+	var l, r any
+	return json.Unmarshal(left, &l) == nil && json.Unmarshal(right, &r) == nil && reflect.DeepEqual(l, r)
 }
 
 func p2Scope(companyID types.CompanyID, operation storage.PostingOperation, key string) string {
