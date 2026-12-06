@@ -744,7 +744,12 @@ func VersionedECLIdempotencyPayloadHash(entry journal.JournalEntry) string {
 }
 
 // PostVersionedECL resolves accounts, builds the deterministic draft, and
-// executes posting via the legacy application adapter.
+// delegates it to the caller's legacy application adapter.
+//
+// Deprecated: use PostVersionedECLThroughApplication or Module.PostVersionedECL
+// so the journal is submitted through the standard application posting ports.
+// ECLPostingApplication is host-provided and its implementation cannot be
+// verified or constrained by this module.
 func PostVersionedECL(
 	ctx context.Context,
 	cap ECLPostingCapability,

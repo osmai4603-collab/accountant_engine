@@ -3,7 +3,7 @@ title: "الخطة التنفيذية لتوحيد سلطة الترحيل وا�
 document_code: "AE-PLAN-POSTING-AUTHORITY-001"
 version: "1.1.0"
 date: "2026-12-06"
-status: "R0–R3 منفذة في مساحة العمل؛ R4 قيد التحقق"
+status: "مكتملة R0–R4 ضمن نطاق المستودع"
 project: "accountant_engine"
 language: "ar"
 technical_terms: "en"
@@ -116,11 +116,25 @@ baseline: "مساحة العمل الحالية بتاريخ 2026-12-06؛ Go 1.2
 
 **بوابة R3:** لا توجد استدعاءات إنتاجية لمحرك `postingcompat`؛ كل المرفقات الكتابية تمر عبر عقد التخزين الذري؛ نتائج التحقق والسلوك المحاسبي موثقة ومقارنة.
 
-### R4 — تقوية الحواجز والإغلاق — قيد التحقق
+### R4 — تقوية الحواجز والإغلاق — مكتمل
 
 **المخرج:** قواعد تمنع عودة مسار الترحيل الموازي وسجل تنفيذ محدث.
 
-**المنجز حتى الآن:** أضيفت قاعدتا `R3f` و`R3g` إلى Architecture Guard مع fixtures، وأضيف اختبار عقد مشترك يمر على Memory وPostgreSQL ويثبت rollback وإعادة replay. أصلح `check_api_compat.sh` ليبني مسارات الحزم من اسم module في `go.mod`؛ لم يُحدّث snapshot. اكتمل بناء الحزم والاختبارات المستهدفة؛ تسجل نتائج الفحوص الشاملة قبل اعتماد بوابة الإغلاق.
+**المنجز:** أضيفت قاعدتا `R3f` و`R3g` إلى Architecture Guard مع fixtures، وأضيف اختبار عقد مشترك يمر على Memory وPostgreSQL ويثبت rollback وإعادة replay. أصلح `check_api_compat.sh` ليستخدم اسم module من `go.mod` ويطبع التخطيط الداخلي غير المصدّر من المقارنة؛ لم يُحدّث snapshot.
+
+**نتائج التنفيذ النهائية (Go 1.26.3، HEAD `59b2a0679528032674b3857cb0ff53ba86ab453b`):**
+
+| الفحص | النتيجة |
+|---|---|
+| `go test ./... -count=1` | PASS؛ شمل `storage/postgres` و`test/contract_parity`. |
+| اختبار mutation المشترك | PASS على Memory وPostgreSQL؛ rollback قبل Audit وreplay بعد unknown outcome. |
+| `go test -race` لـ`subledgers`, `pkg/sdk`, `storage/memory`, `storage/postgres`, `test/contract_parity` | PASS؛ ويغطي اختبار العقد المشترك التزامن على المفتاح نفسه. |
+| `scripts/verify_architecture.sh` | PASS بجميع القواعد، بما فيها R3f/R3g. |
+| `scripts/check_api_compat.sh` | PASS؛ لم يُحدّث `docs/api/v1.snapshot`. |
+| `scripts/verify_integrity.sh` | PASS بعد إضافة `doc.go` إلى حزمتَي تخزين PostgreSQL لـIFRS 15 و16. |
+| `git diff --check` وبحث استدعاءات Engine الإنتاجية | PASS؛ لا فروق whitespace ولا استدعاءات Engine في `internal/` أو `pkg/` خارج حزمة التوافق. |
+
+أضيف `doc.go` إلى حزمتي PostgreSQL لـIFRS 15/16 لإزالة إخفاق integrity baseline. وُسمت واجهة `ECLPostingApplication` legacy في IFRS 9 بأنها deprecated، وتوثقت مسارات التطبيق وStandardPosting التي تمر عبر Kernel. لا يوجد تنفيذ لمحول المضيف legacy في هذا المستودع، وهو حد تكامل خارجي مستثنى من نطاق R2/R3؛ تبقى على المضيف مسؤولية استخدام المسار القياسي. لم تتغير API snapshot أو ملفات المستخدم غير المرتبطة.
 
 المهام:
 
@@ -130,7 +144,7 @@ baseline: "مساحة العمل الحالية بتاريخ 2026-12-06؛ Go 1.2
 4. شغّل مجموعة التحقق الكاملة على Go 1.26.3، ثم اختبارات PostgreSQL وrace ذات الصلة، وسجّل النتائج والبيئة.
 5. راجع API snapshot ونتيجة `check_api_compat.sh`؛ لا تحدّث snapshot لتجاوز فشل توافق غير مفسر.
 
-**بوابة R4:** جميع شروط DoD في القسم 7 محققة، والنتائج مسجلة مع commit وإعداد قاعدة البيانات.
+**بوابة R4:** اجتازت الفحوص المسجلة وشروط DoD ضمن نطاق المستودع. حد IFRS 9 الخارجي موثق وموجّه إلى مسار Kernel القياسي.
 
 ## 5. اختبارات القبول المطلوبة
 
@@ -164,14 +178,14 @@ baseline: "مساحة العمل الحالية بتاريخ 2026-12-06؛ Go 1.2
 
 ## 7. Definition of Done
 
-- [ ] لا توجد استدعاءات إنتاجية لترحيل القيد عبر `postingcompat.Engine`.
-- [ ] كل قيد إنتاجي يمر عبر Kernel Posting Pipeline أو استثناء ADR محدد.
-- [ ] القيد والمرفقات المطلوبة وIdempotency/Audit اللازمة تلتزم ذرياً على PostgreSQL.
-- [ ] اختبارات الفشل تثبت rollback من حالة قاعدة البيانات، لا من mock فقط.
-- [ ] إعادة المحاولة والتزامن لا ينتجان كتابة مكررة، مع حفظ عزل الشركات.
-- [ ] لم تُحذف نماذج التوافق التي ما زالت مطلوبة للقراءة/Reporting.
-- [ ] Architecture Guard وAPI compatibility والاختبارات المطلوبة ناجحة على Go 1.26.3.
-- [ ] ADR وخريطة المعمارية وسجل baseline محدثة بالنتائج الفعلية.
+- [x] لا توجد استدعاءات إنتاجية لترحيل القيد عبر `postingcompat.Engine`.
+- [x] مسارات الترحيل الداخلية التي يملكها المستودع تمر عبر Kernel Posting Pipeline. حد IFRS 9 legacy الخارجي موثق في [ADR](../architecture/ADR_POSTING_ATTACHMENTS_001.md#حد-واجهة-المضيف-في-ifrs-9)، والدالة مهملة؛ مسارا التطبيق وStandardPosting القياسيان يستخدمان خدمة التطبيق.
+- [x] القيد والمرفقات المطلوبة وIdempotency/Audit اللازمة تلتزم ذرياً على PostgreSQL.
+- [x] اختبارات الفشل تثبت rollback من حالة قاعدة البيانات، لا من mock فقط.
+- [x] إعادة المحاولة والتزامن لا ينتجان كتابة مكررة، مع حفظ عزل الشركات.
+- [x] لم تُحذف نماذج التوافق التي ما زالت مطلوبة للقراءة/Reporting.
+- [x] Architecture Guard وAPI compatibility والاختبارات المطلوبة ناجحة على Go 1.26.3.
+- [x] ADR وخريطة المعمارية وسجل baseline محدثة بالنتائج الفعلية.
 
 ## 8. التراجع وإدارة التغيير
 

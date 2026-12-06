@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"testing"
 	"time"
 
@@ -106,5 +107,43 @@ func TestContractParity_AtomicPostingMutationRollbackAndReplay(t *testing.T) {
 			t.Fatalf("unknown outcome replay = id %s sequence %d, err=%v", replayed.ID, replayed.SequenceNumber, err)
 		}
 		assertLineExists(unknownLineID, true)
+
+		concurrentEntryID, concurrentLineID := types.NewJournalEntryID(), uuid.New()
+		concurrentCommit, concurrentMutation := newCommit(concurrentEntryID, "contract-concurrent-replay"), newMutation(concurrentLineID)
+		start := make(chan struct{})
+		results := make(chan journal.JournalEntry, 2)
+		errs := make(chan error, 2)
+		var workers sync.WaitGroup
+		for range 2 {
+			workers.Add(1)
+			go func() {
+				defer workers.Done()
+				<-start
+				entry, err := writer.CommitPostingWithMutations(ctx, concurrentCommit, []storage.PostingMutation{concurrentMutation})
+				results <- entry
+				errs <- err
+			}()
+		}
+		close(start)
+		workers.Wait()
+		close(results)
+		close(errs)
+		var concurrentSequence int64
+		for err := range errs {
+			if err != nil {
+				t.Fatalf("concurrent idempotent post: %v", err)
+			}
+		}
+		for entry := range results {
+			if entry.ID != concurrentEntryID {
+				t.Fatalf("concurrent replay entry id = %s, want %s", entry.ID, concurrentEntryID)
+			}
+			if concurrentSequence == 0 {
+				concurrentSequence = entry.SequenceNumber
+			} else if entry.SequenceNumber != concurrentSequence {
+				t.Fatalf("concurrent replay sequences = %d and %d", concurrentSequence, entry.SequenceNumber)
+			}
+		}
+		assertLineExists(concurrentLineID, true)
 	})
 }

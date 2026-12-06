@@ -1,4 +1,4 @@
-# جرد مسارات الترحيل — R0 إلى R3
+# جرد مسارات الترحيل — R0 إلى R4
 
 - **المعرّف:** `AE-PLAN-POSTING-AUTHORITY-001 / R0`
 - **تاريخ الجرد:** 2026-12-06 (Asia/Aden)
@@ -6,7 +6,7 @@
 - **الفرع:** `main`
 - **Go:** `go1.26.3 linux/amd64`، والموديول يطلب `go 1.26.0` مع `toolchain go1.26.3`
 - **نطاق الجرد:** شجرة `accountant_engine` كاملة، مع بحث إضافي في `accountant_platform` عن مستهلكي واجهات الترحيل.
-- **حالة التنفيذ:** انتهى نقل R2 وR3 في مساحة العمل؛ أُضيف حارس R3 واختبار عقد مشترك لمحولي Memory وPostgreSQL. تبقى بوابة الإغلاق وتشغيل التحقق الكامل في R4.
+- **حالة التنفيذ:** اكتملت R0–R4 ضمن نطاق المستودع؛ اجتازت مجموعة Go الكاملة وحارس المعمارية وفحص API والنزاهة وrace للحزم المتأثرة بما فيها PostgreSQL.
 
 ## نتيجة baseline قبل التعديل
 
@@ -53,7 +53,7 @@
 
 ### مسار IFRS 9 المحال إلى المضيف
 
-`modules/ifrs9/versioned.go:PostVersionedECL` يستدعي `ECLPostingApplication.PostECLEntry` مع مفتاح idempotency وبصمة، ثم يضبط `entry.Status = Posted` محلياً. لا يوجد تنفيذ غير اختباري لهذا المنفذ داخل مساحة عمل `accountant_platform`؛ لا يمكن تأكيد أنه يستخدم Kernel Pipeline أو Storage Adapter الحاليين. هذا حد مضيف خارجي، وليس استدعاءً لـ`postingcompat.Engine` أو مرفقاً داخلياً معروفاً. يبقى غير محسوم ويحتاج عقد مضيف/قراراً منفصلاً قبل أن يعلن المضيف نفسه ملتزماً بمسار النواة. لا يتطلب الجرد إعادة تصميم IFRS.
+`modules/ifrs9/versioned.go:PostVersionedECL` يقبل `ECLPostingApplication` يقدمه المضيف؛ لا يوجد تنفيذ له داخل هذه الشجرة، لذلك لا يمكن فرض Kernel عليه من هنا. وُسم هذا المسار legacy deprecated، بينما يوفر IFRS 9 مسارين موصى بهما: `PostVersionedECLThroughApplication` يستعمل `publicapplication.Service`، و`Module.PostVersionedECL` يستعمل `StandardPostingCapability`. الـ `defaultStandardPoster` في `pkg/spi/standards/posting.go` يبني المسودة ثم يستدعي `app.Post`، الذي يمر عبر SDK وKernel Pipeline. يختبر المستودع هذين المسارين بوحدات/ports؛ لا يوجد adapter مضيف فعلي لواجهة legacy. يظل ربط المضيف legacy خارج نطاق هذه الخطة كما تحدد أعمال IFRS اللاحقة في §6، ولا يعاد تصميم IFRS هنا.
 
 ## استخدامات `postingcompat`
 
@@ -70,7 +70,9 @@
 4. `storage/memory` يطبق القيد وmutations الذرية ضمن الحالة نفسها، ويحفظ OpenLine وFixedAsset كـ JSON مع rollback snapshot. على المضيف أن يقرأ ويكتب هذه الجداول عبر مستودع Subledger المتصل بالمخزن نفسه؛ لا يوجد داخل هذه الشجرة مستودع PostgreSQL تطبيقي لواجهات Subledger.
 5. بالمقابل، `postingcompat.Engine` ينفذ المرفقات أولاً، يغيّر الحالة إلى Posted، ثم يستدعي `EngineStore.SavePosted`. `atomicTx` الحالي لا يحمل `pgx.Tx`: `Exec` يعيد خطأ، و`QueryRow` يعيد صف خطأ، و`CustomMutation` يستدعي callback على `state` من دون آلية rollback. لذلك اسم `AtomicTransaction` لا يثبت الذرية بين القيد والمرفق.
 
-## بوابات R0 إلى R3
+## بوابات R0 إلى R4
 
-تم توثيق baseline ومسارات الكتابة واستخدامات التوافق وحد Kernel-to-Storage. نُقل write-off في R2 وبقية المسارات الداخلية المعروفة في R3. أُضيف اختبار عقد مشترك لـMemory وPostgreSQL يثبت rollback وإعادة المحاولة بعد unknown outcome، إضافة إلى اختبارات Kernel/SDK لـAR/AP والأصول. أصلح R4 مسار module في `check_api_compat.sh` ليقرأ `go.mod`؛ نتيجة الفحص والتحقق PostgreSQL الكامل ستسجل بعد التشغيل النهائي. `verify_kernel_baseline.sh` baseline قديم تعثر في البيئة المقيدة، ولا يحل محل مجموعة التحقق المحددة في R4.
+تم توثيق baseline ومسارات الكتابة واستخدامات التوافق وحد Kernel-to-Storage. نُقل write-off في R2 وبقية المسارات الداخلية المعروفة في R3. أُضيف اختبار عقد مشترك لـMemory وPostgreSQL يثبت rollback وإعادة المحاولة بعد unknown outcome، إضافة إلى اختبارات Kernel/SDK لـAR/AP والأصول.
+
+نتائج R4 النهائية: `go test ./... -count=1` PASS على Go 1.26.3، و`verify_architecture.sh` و`check_api_compat.sh` و`verify_integrity.sh` PASS دون تغيير snapshot. اجتاز `go test -race` Subledgers وSDK وMemory وPostgreSQL وcontract parity. عقد mutation المشترك يغطي rollback قبل التدقيق، replay بعد unknown outcome، وطلبين متزامنين بالمفتاح نفسه. أضيف `doc.go` إلى حزمتَي IFRS 15/16 لإغلاق شرط النزاهة. واجهة IFRS 9 legacy مفوضة إلى المضيف ومهملة؛ المسارات القياسية في الوحدة تمر عبر خدمة التطبيق/Kernel، ولا يوجد تنفيذ مضيف legacy داخل المستودع.
 

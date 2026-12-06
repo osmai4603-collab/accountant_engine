@@ -55,3 +55,7 @@
 
 يبقى `PostingWriter` و`PostingCommit` و`UnitOfWork` دون تغيير. تضاف أنواع وواجهة اختيارية إلى `pkg/spi/storage`، وتضاف إلى alias العام لـ`JournalEntry` حقول مواءمة موافقات القيد المعدل حتى تبقى البيانات السابقة محفوظة. هذه حقول عامة إضافية موثقة؛ لا تُحذف أو تغيّر حقول حالية. أصلح `check_api_compat.sh` ليقرأ module من `go.mod`، ويُشغّل على snapshot الحالي دون تحديثه. إذا ظهرت إزالة أو signature change، تُوقف بوابة R4 حتى تُراجع منفصلة.
 
+## حد واجهة المضيف في IFRS 9
+
+`modules/ifrs9.PostVersionedECL` يقبل `ECLPostingApplication` ينفذه المضيف؛ لا يوجد تنفيذ لهذا المنفذ في هذا المستودع، ولذلك لا يستطيع هذا القرار إثبات سلوك تكامل خارجي. أبقينا الواجهة للتوافق ووسمنا الدالة `PostVersionedECL` بأنها deprecated. المساران الموصى بهما (`PostVersionedECLThroughApplication` و`Module.PostVersionedECL`) يرسلان القيد إلى خدمة التطبيق أو `StandardPostingCapability` الافتراضية، التي تنشئ draft ثم تستدعي `app.Post` عبر Kernel Pipeline. يتوقف ضمان هذا القرار عند حد المضيف؛ ترحيل مستهلك خارجي للواجهة legacy يحتاج قرار تكامل منفصلاً، ولا يدخل ضمن P0 الخاص بمرفقات Subledger.
+
