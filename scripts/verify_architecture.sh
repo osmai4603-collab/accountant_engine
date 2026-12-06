@@ -85,7 +85,7 @@ bridge_packages="$(go list ./pkg/api/v1/... 2>/dev/null | paste -sd, - || true)"
 public_packages=()
 while IFS= read -r package; do
   [[ -n "$package" ]] && public_packages+=("$package")
-done < <(go list ./pkg/sdk/... ./pkg/spi/... ./storage/... 2>/dev/null || true)
+done < <(go list ./pkg/sdk/... ./pkg/spi/... ./pkg/storage/... ./storage/... 2>/dev/null || true)
 internalapi_output="$(go run ./scripts/internalapi "-bridge=${bridge_packages}" "${public_packages[@]}" 2>&1)"
 if [[ $? -eq 0 ]]; then
   report_pass "R2c: exported API free of unbridged internal/* type exposure"

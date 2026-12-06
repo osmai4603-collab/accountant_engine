@@ -38,6 +38,7 @@ packages=(
   "$module_path/pkg/spi/standards"
   "$module_path/pkg/spi/storage"
   "$module_path/pkg/spi/subledger"
+  "$module_path/pkg/storage/postgres"
   "$module_path/storage/memory"
   "$module_path/storage/postgres"
 )
